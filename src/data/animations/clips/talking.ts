@@ -1,22 +1,40 @@
 import { MathUtils } from 'three'
+import type { KeyframeAnimation } from '../../../engine/animation/types.ts'
 import { keyframeClip, newSample } from '../../../engine/animation/clips.ts'
 import { arm, gesture, keys, type Arm } from '../acting.ts'
 
 // Hold both hands in one chest-relative frame. The right hand cups the left
 // wrist. Individual arm sway or a repeated reach would break the contact.
 const right: Arm = {
-  upper: [-.28, -.94, .266], fore: [.547, -.41, .731],
-  fingers: [.882, -.452, .095], palm: [0, -.14, -.96], shape: 'soft',
+  upper: [-.28, -.94, .285], fore: [.547, -.41, .731],
+  fingers: [.882, -.452, .1], palm: [0, -.25, -.96], shape: 'rest',
 }
 const left: Arm = {
   upper: [-.29, -.94, .165], fore: [.476, -.485, .734],
   fingers: [.74, -.642, .21], palm: [0, -.25, -.954], shape: 'soft',
 }
 
-// Bake only the seated arm overrides. More clearance over the Maid apron
-// comes from raising both forearms together, keeping the wrists overlapped.
+// Compute local rotations once. Only the named joints override the main tracks.
+function bakePose(tracks: KeyframeAnimation['tracks']) {
+  const pose = keyframeClip(gesture('pose.hands', 'Hands', 'Pose', '', 1, [], tracks))
+  const sample = newSample(pose.bones)
+  pose.sample(0, sample)
+  return sample.rotations
+}
+
+// Standing: Sweet Poison needs room for the thumb. The much wider Original
+// cuffs meet first, so bring the whole right hand forward and cup the sleeve.
+const knitCuff = bakePose({ rightThumbMetacarpal: keys([0, 0, -14, -14]) })
+const wideCuff = bakePose({
+  ...arm('right', [[0, {
+    ...right, upper: [-.28, -.94, .567], fingers: [.882, -.452, .09], shape: 'soft',
+  }]]),
+  rightThumbMetacarpal: keys([0, 0, -14, -8]),
+})
+
+// Seated: raise both forearms together over the Maid apron.
 function lapPose(lift: number) {
-  const lap = keyframeClip(gesture('pose.lap', 'Lap', 'Pose', '', 1, [], {
+  return bakePose({
     ...arm('right', [[0, {
       upper: [-.29, -.95, .205], fore: [.502, -.02 + lift, .85],
       fingers: [.8, -.105, .596], palm: [0, -1, -.16], shape: 'rest',
@@ -25,10 +43,7 @@ function lapPose(lift: number) {
       upper: [-.28, -.95, .16], fore: [.501, -.15 + lift, .86],
       fingers: [.72, -.11, .694], palm: [0, -1, -.2], shape: 'rest',
     }]]),
-  }))
-  const pose = newSample(lap.bones)
-  lap.sample(0, pose)
-  return pose.rotations
+  })
 }
 const lap = lapPose(0)
 const apron = lapPose(.074)
@@ -57,7 +72,12 @@ clip.fadeWeight = (bone, progress) => {
   return MathUtils.smoothstep(progress, start, end)
 }
 
-clip.seatedPose = outfit => outfit === 'maid' ? apron : lap
+clip.poseOverride = (outfit, seated) => {
+  if (seated) return outfit === 'maid' ? apron : lap
+  if (outfit === 'base') return wideCuff
+  if (outfit === 'sweet') return knitCuff
+  return undefined
+}
 clip.rotationSpline = true
 clip.rotationWeight = bone => bone === 'head' ? .35 : bone === 'chest' ? .25 : 1
 export default clip

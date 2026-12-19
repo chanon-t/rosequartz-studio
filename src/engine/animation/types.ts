@@ -51,14 +51,14 @@ export interface Keyframe {
 /** Optional contribution relative to the current posture, evaluated at clip time. */
 type RotationWeight = (bone: BoneName, time: number) => number
 
-/** Optional static rotations for owned bones when seated, in the same space as the clip. */
-type SeatedPose = (outfit: string) => ReadonlyMap<BoneName, T.Quaternion>
+/** Optional static rotations for owned bones by outfit and posture, in the same space as the clip. */
+type PoseOverride = (outfit: string, seated: boolean) => ReadonlyMap<BoneName, T.Quaternion> | undefined
 
 export interface KeyframeAnimation extends AnimationMeta {
   /** Keep angular velocity continuous between keys. Explicit ease overrides use the standard sampler. */
   rotationSpline?: boolean
   rotationWeight?: RotationWeight
-  seatedPose?: SeatedPose
+  poseOverride?: PoseOverride
   /** Shape the handover to/from idle per bone. Maps 0 … 1 to 0 … 1. */
   fadeWeight?: (bone: BoneName, progress: number) => number
   source: 'keyframes'
@@ -102,7 +102,7 @@ export interface PoseSample {
 /** Model-independent playable clip. Bound to a VRM by the AnimationPlayer. */
 export interface ClipData {
   rotationWeight?: RotationWeight
-  seatedPose?: SeatedPose
+  poseOverride?: PoseOverride
   /** Shape the handover to/from idle per bone. Maps 0 … 1 to 0 … 1. */
   fadeWeight?: (bone: BoneName, progress: number) => number
   duration: number

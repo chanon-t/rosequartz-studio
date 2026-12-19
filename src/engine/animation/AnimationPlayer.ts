@@ -173,12 +173,12 @@ export class AnimationPlayer {
   }
 
   /** Resolve on pose application so outfit changes also work during pause and seek. */
-  seatedPose(outfit: string) { return this.clip?.seatedPose?.(outfit) }
+  poseOverride(outfit: string, seated: boolean) { return this.clip?.poseOverride?.(outfit, seated) }
 
   /** Blend an owned bone from its idle pose (`node` as posed) towards the clip pose. */
-  writeRotation(bone: BoneName, ref: T.Quaternion, node: T.Object3D, seated?: T.Quaternion): void {
+  writeRotation(bone: BoneName, ref: T.Quaternion, node: T.Object3D, override?: T.Quaternion): void {
     const w = this.weightFor(bone)
-    const q = seated ?? this.sample.rotations.get(bone)
+    const q = override ?? this.sample.rotations.get(bone)
     if (!w || !q) return
     if (this.clip!.space === 'absolute') {
       target.copy(q)

@@ -147,7 +147,7 @@ export class MotionController {
    */
   applyPose(): void {
     const anim = this.player.active
-    const seated = this.posture ? this.player.seatedPose(this.outfit) : undefined
+    const overrides = anim ? this.player.poseOverride(this.outfit, !!this.posture) : undefined
     for (const [name, r] of this.ref) {
       const v = this.frame.bones.get(name)
       const base = this.posture?.rotations.get(name) ?? r.q
@@ -160,7 +160,7 @@ export class MotionController {
       r.node.position.copy(r.p)
       if (name === 'hips' && this.posture) r.node.position.y -= this.posture.drop
       if (anim) {
-        this.player.writeRotation(name, base, r.node, seated?.get(name))
+        this.player.writeRotation(name, base, r.node, overrides?.get(name))
         if (name === 'hips') this.player.writeHips(r.p, r.node)
       }
     }

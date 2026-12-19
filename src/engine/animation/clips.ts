@@ -94,7 +94,7 @@ export function keyframeClip(def: KeyframeAnimation): ClipData {
   return {
     duration: def.duration,
     rotationWeight: def.rotationWeight,
-    seatedPose: def.seatedPose,
+    poseOverride: def.poseOverride,
     fadeWeight: def.fadeWeight,
     space: def.space ?? 'offset',
     bones,

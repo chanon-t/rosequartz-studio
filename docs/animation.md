@@ -154,10 +154,11 @@ after the entry fade. Only the chest and head have repeating keys.
 
 - `fadeWeight(bone, progress)` shapes the handover independently of clip time. Progress
   runs from 0 to 1 on entry and back to 0 on stop. The supporting hand settles first.
-- `seatedPose(outfit)` returns precomputed local rotations for a subset of the owned
-  bones. They replace the sampled rotations before blending, including while paused.
-  Talking raises both forearms slightly over the Maid apron. Other outfits use the
-  standard lap pose. Clips without these options follow the original player behavior.
+- `poseOverride(outfit, seated)` can supply precomputed local rotations for a subset of
+  the owned bones. They replace the sampled rotations before blending, including while
+  paused. Standing Talking adjusts the right thumb for Sweet Poison and the right arm
+  for Original’s wide cuffs. Seated Talking raises both forearms over the Maid apron.
+  Returning `undefined` keeps the original tracks.
 
 For a hand that should come to rest between phrases, see [Explaining](../src/data/animations/clips/talking-gesture.ts)
 and [Wave](../src/data/animations/clips/gesture-wave.ts). Wrap the clip in
