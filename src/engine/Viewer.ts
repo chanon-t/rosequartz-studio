@@ -126,6 +126,7 @@ export class Viewer {
   private animVersion = -1
   private animEmitAt = 0
   private readonly headPos = new V()
+  private behaviorUpdate: ((dt: number) => void) | null = null
   private mouthLayer: MouthLayer | null = null
   private wasSpeaking = false
 
@@ -423,6 +424,7 @@ export class Viewer {
     }
     const dt = this.lastNow ? Math.min(MAX_DT, Math.max(0, (now - this.lastNow) / 1000)) : 0
     this.lastNow = now
+    this.behaviorUpdate?.(dt)
     const live = this.motion.running
     if (this.wasLive && !live) this.endLive()
     this.wasLive = live
@@ -539,6 +541,8 @@ export class Viewer {
     this.mouthLayer = layer
     this.dirty = true
   }
+
+  setBehaviorUpdate(update: ((dt: number) => void) | null): void { this.behaviorUpdate = update }
 
   // ----- Skeletal animation (clips come from src/data/animations or VRMA imports) -----
 

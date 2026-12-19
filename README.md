@@ -133,8 +133,8 @@ The **Lip Sync** tab plays a local audio file (WAV, MP3, M4A, or OGG where the b
 supports it). Play a voice recording, turn on Loop and switch between **V1 · Volume**
 and **V2 · Vowels** without restarting playback. Both use the same loudness settings.
 
-- **V1 · Volume** is the default. It opens the A shape with the voice.
-- **V2 · Vowels** estimates a blend of A, E, I, O and U from the audio spectrum.
+- **V1 · Volume** opens the A shape with the voice.
+- **V2 · Vowels** is the default for new settings. It estimates a blend of A, E, I, O and U from the audio spectrum.
   Five bars show the weight sent to each mouth shape. Use clean speech for comparisons.
   Results vary with the voice, music and background noise.
 
@@ -156,6 +156,18 @@ and **V2 · Vowels** without restarting playback. Both use the same loudness set
 
 Architecture, the signal path, tuning and future TTS hooks are in
 [docs/lip-sync.md](docs/lip-sync.md).
+
+## Behavior Lab (Phase 3.3 + 5)
+
+Choose **Behavior**, optionally switch on Sitting, then try Greeting, Talking,
+Listening, Thinking, Laugh, Thank you or Surprised. Each action selects an
+expression and an existing clip. Load a voice in Lip Sync to test speech.
+A new intent interrupts the current action, with a smooth pose transition.
+Speech runs once, and a greeting or thank-you gesture flows into Talking if
+the voice is still playing. Listening stays active until another action.
+Stop returns to Idle. Leaving the tab releases behavior ownership.
+
+See [docs/behavior.md](docs/behavior.md) for the intent contract and integration.
 
 ## Saved presets and data transfer
 

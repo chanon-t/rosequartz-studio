@@ -223,7 +223,7 @@ A simple ownership model, applied once per frame in `MotionController`:
 5. Facial expressions, blinking, winks, vowels, gaze and saved presets are separate and work
    during any animation. The eyes compensate idle head movement only, not head motion from an
    animation.
-6. Starting another animation **cuts over** to it; there are no crossfades yet (Phase 3.3).
+6. Starting another animation **crossfades** from the last displayed skeletal pose over the incoming fade duration. Outgoing-only bones return to the current idle pose, incoming-only bones fade in, shared bones interpolate with quaternion slerp. Rapid interruption snapshots the composed pose. A fade of zero still cuts. The outgoing pose is held during the transition while the incoming clip advances.
 7. Spring bones (hair, skirt) are simulated while idle or an animation is active. The
    **Spring bone physics** switch in the Motion tab applies to both.
 8. With Sitting Idle and Living Idle off and no animation playing, the viewer goes back to the original static
@@ -253,5 +253,5 @@ needs, so idle stays alive everywhere else.
 progress, never per frame).
 
 Clips are `ClipData` objects (`src/engine/animation/types.ts`) that sample a pose at time `t`.
-That's the extension point for crossfades, upper-body masks, additive layers and
-behaviour-driven playback in Phase 3.3 and later.
+Phase 3.3 implements crossfades between clips with existing bone ownership. See
+[behavior.md](behavior.md) for intent-level playback. Arbitrary additive clip stacks and IK remain future work.

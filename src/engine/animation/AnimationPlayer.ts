@@ -1,10 +1,10 @@
 // Plays one skeletal clip at a time on top of the idle pose.
-// Ownership (Phase 3.2, no blending engine yet):
+// Ownership:
 //   - a clip can yield its listed bones back to the base pose with rotationWeight;
 //   - other bones keep Living Idle (or the reference pose when idle is off);
 //   - a short fade (default 0.25 s) moves owned bones from the idle pose to the clip
 //     and back, so control changes hands without a pop.
-// Crossfades between clips, masks and additive layers are reserved for Phase 3.3.
+// Interruptions blend from the last composed pose to the incoming clip over the fade.
 import * as T from 'three'
 import type { VRM } from '@pixiv/three-vrm'
 import type { BoneName } from '../motion/types.ts'
@@ -43,6 +43,23 @@ export class AnimationPlayer {
   private weight = 0
   private fade = 0.25
   private fadeDir: -1 | 0 | 1 = 0
+  // Capture only bones affected by a clip. Snapshot the displayed pose at each
+  // interruption, including an interruption of another crossfade.
+  private readonly lastRot = new Map<BoneName, T.Quaternion>()
+  private readonly lastWeights = new Map<BoneName, number>()
+  private lastHips: T.Vector3 | null = null
+  private fromRot = new Map<BoneName, T.Quaternion>()
+  private fromWeights = new Map<BoneName, number>()
+  private fromHips: T.Vector3 | null = null
+  private transition = 1
+
+  private clearTransition(): void {
+    this.fromRot.clear()
+    this.fromWeights.clear()
+    this.fromHips = null
+    this.transition = 1
+  }
+
   // Model binding (outfit switching re-binds and keeps playing).
   private hipsScale = 1
   private flip = false
@@ -51,6 +68,10 @@ export class AnimationPlayer {
   version = 0
 
   bind(vrm: VRM | null): void {
+    this.clearTransition()
+    this.lastRot.clear()
+    this.lastWeights.clear()
+    this.lastHips = null
     this.flip = vrm?.meta?.metaVersion === '0'
     this.restHipsY = vrm?.humanoid.normalizedRestPose.hips?.position?.[1] ?? 1
     this.updateScale()
@@ -61,7 +82,7 @@ export class AnimationPlayer {
   }
 
   get active(): boolean { return !!this.clip }
-  get needsStanding(): boolean { return !!this.clip && needsStanding(this.clip) }
+  get needsStanding(): boolean { return !!this.clip && (needsStanding(this.clip) || !!this.fromHips || [...this.fromRot.keys()].some(b => b === 'hips' || /Leg|Foot|Toes/.test(b))) }
 
   play(id: string, clip: ClipData, o: PlayOptions = {}): void {
     const continuing = this.clip !== null
@@ -75,8 +96,14 @@ export class AnimationPlayer {
     this.paused = o.paused ?? false
     this.ended = false
     this.fade = Math.max(0, o.fade ?? 0.25)
-    // Switching clips mid-play cuts over (crossfades come with Phase 3.3).
-    this.weight = continuing || this.fade === 0 ? 1 : 0
+    this.clearTransition()
+    if (continuing && this.fade > 0 && (this.lastRot.size || this.lastHips)) {
+      this.fromRot = new Map([...this.lastRot].map(([b,q]) => [b,q.clone()]))
+      this.fromWeights = new Map(this.lastWeights)
+      this.fromHips = this.lastHips?.clone() ?? null
+      this.transition = 0
+    }
+    this.weight = this.transition < 1 || this.fade === 0 ? 1 : 0
     this.fadeDir = this.weight < 1 ? 1 : 0
     this.updateScale()
     clip.sample(this.time, this.sample)
@@ -95,6 +122,10 @@ export class AnimationPlayer {
     this.clip = null
     this.id = null
     this.owned.clear()
+    this.clearTransition()
+    this.lastRot.clear()
+    this.lastWeights.clear()
+    this.lastHips = null
     this.weight = 0
     this.fadeDir = 0
     this.ended = false
@@ -151,6 +182,10 @@ export class AnimationPlayer {
         }
       }
     }
+    if (this.transition < 1) {
+      this.transition = Math.min(1, this.transition + dt / this.fade)
+      if (this.transition === 1) this.clearTransition()
+    }
     if (this.fadeDir !== 0) {
       this.weight = this.fade > 0 ? Math.min(1, Math.max(0, this.weight + (this.fadeDir * dt) / this.fade)) : this.fadeDir > 0 ? 1 : 0
       if (this.fadeDir > 0 && this.weight >= 1) this.fadeDir = 0
@@ -164,7 +199,7 @@ export class AnimationPlayer {
   }
 
   /** 0–1 control the clip has over a bone this frame. */
-  weightFor(bone: BoneName): number {
+  private clipWeight(bone: BoneName): number {
     if (!this.owned.has(bone)) return 0
     const weight = this.clip?.rotationWeight
     const ramp = this.clip?.fadeWeight
@@ -172,31 +207,58 @@ export class AnimationPlayer {
     return weight ? fade * T.MathUtils.clamp(weight(bone, this.time), 0, 1) : fade
   }
 
+  private get blend(): number { return this.transition * this.transition * (3 - 2 * this.transition) }
+
+  weightFor(bone: BoneName): number {
+    const incoming = this.clipWeight(bone)
+    return T.MathUtils.lerp(this.fromWeights.get(bone) ?? 0, incoming, this.blend)
+  }
+
   /** Resolve on pose application so outfit changes also work during pause and seek. */
   poseOverride(outfit: string, seated: boolean) { return this.clip?.poseOverride?.(outfit, seated) }
 
   /** Blend an owned bone from its idle pose (`node` as posed) towards the clip pose. */
   writeRotation(bone: BoneName, ref: T.Quaternion, node: T.Object3D, override?: T.Quaternion): void {
-    const w = this.weightFor(bone)
+    const from = this.fromRot.get(bone)
+    const w = this.clipWeight(bone) * (from ? 1 : this.blend)
     const q = override ?? this.sample.rotations.get(bone)
-    if (!w || !q) return
-    if (this.clip!.space === 'absolute') {
-      target.copy(q)
-      if (this.flip) target.set(-target.x, target.y, -target.z, target.w)
-    } else target.copy(ref).multiply(q)
-    if (w >= 1) node.quaternion.copy(target)
-    else node.quaternion.slerp(target, w)
+    if (w && q) {
+      if (this.clip!.space === 'absolute') {
+        target.copy(q)
+        if (this.flip) target.set(-target.x, target.y, -target.z, target.w)
+      } else target.copy(ref).multiply(q)
+      if (w >= 1) node.quaternion.copy(target)
+      else node.quaternion.slerp(target, w)
+    }
+    if (from) node.quaternion.slerp(from, 1 - this.blend)
+    const effective = this.weightFor(bone)
+    if (effective > 0) {
+      const previous = this.lastRot.get(bone)
+      if (previous) previous.copy(node.quaternion)
+      else this.lastRot.set(bone, node.quaternion.clone())
+      this.lastWeights.set(bone, effective)
+    } else {
+      this.lastRot.delete(bone)
+      this.lastWeights.delete(bone)
+    }
   }
 
   writeHips(ref: T.Vector3, node: T.Object3D): void {
-    const w = this.weightFor('hips')
+    const w = this.clipWeight('hips') * (this.fromHips ? 1 : this.blend)
     const p = this.sample.hips
-    if (!w || !p || !this.clip?.hasHips) return
-    if (this.clip.space === 'absolute') {
-      targetPos.copy(p).multiplyScalar(this.hipsScale)
-      if (this.flip) targetPos.set(-targetPos.x, targetPos.y, -targetPos.z)
-    } else targetPos.copy(ref).add(p)
-    node.position.lerp(targetPos, w)
+    const owns = !!(w && p && this.clip?.hasHips)
+    if (owns && p && this.clip) {
+      if (this.clip.space === 'absolute') {
+        targetPos.copy(p).multiplyScalar(this.hipsScale)
+        if (this.flip) targetPos.set(-targetPos.x, targetPos.y, -targetPos.z)
+      } else targetPos.copy(ref).add(p)
+      node.position.lerp(targetPos, w)
+    }
+    if (this.fromHips) node.position.lerp(this.fromHips, 1 - this.blend)
+    if (owns || this.fromHips) {
+      if (this.lastHips) this.lastHips.copy(node.position)
+      else this.lastHips = node.position.clone()
+    } else this.lastHips = null
   }
 
   state(): AnimationState {

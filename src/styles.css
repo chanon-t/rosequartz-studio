@@ -97,3 +97,9 @@ nav{gap:0;padding-inline:min(var(--pad),12px)}nav button{font-size:13px;padding:
 #lipModeHint{font-size:13px}
 .lipVowels{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0 18px;text-align:center;font-size:13px;font-weight:700;color:var(--deep)}
 .lipVowels .meterTrack{height:6px;margin-top:5px}
+#behavior .helpText{margin-top:10px}
+.behaviorStatus{background:var(--pale);border-radius:12px;padding:13px 15px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.behaviorStatus strong{color:var(--deep)}.behaviorStatus span{font-size:13px;color:var(--muted);text-transform:capitalize}
+.behaviorGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.behaviorGrid .btn{min-width:0;padding:0 6px}.behaviorGrid .behaviorActive{border-color:var(--primary);background:var(--pale);color:var(--deep)}
+#behavior .fileActions{margin-top:14px}.behaviorHint{font-size:13px}

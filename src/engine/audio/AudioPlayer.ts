@@ -24,6 +24,7 @@ export class AudioPlayer implements AmplitudeSource {
   private url: string | null = null
   private listeners = new Set<(s: AudioPlayerState) => void>()
   private loadToken = 0
+  private playToken = 0
   private disposed = false
   revision = 0
   name = ''
@@ -106,8 +107,10 @@ export class AudioPlayer implements AmplitudeSource {
 
   async play(): Promise<void> {
     if (!this.url || this.disposed) return
+    const token = ++this.playToken
     const ctx = this.ensureGraph()
     if (ctx.state !== 'running') await ctx.resume()
+    if (token !== this.playToken || this.disposed || !this.url) return
     if (this.el.ended) this.el.currentTime = 0
     try {
       await this.el.play()
@@ -117,10 +120,10 @@ export class AudioPlayer implements AmplitudeSource {
     }
   }
 
-  pause(): void { this.el.pause() }
+  pause(): void { this.playToken++; this.el.pause() }
 
   stop(): void {
-    this.el.pause()
+    this.pause()
     if (this.url) this.el.currentTime = 0
     this.emit()
   }
@@ -163,7 +166,7 @@ export class AudioPlayer implements AmplitudeSource {
 
   private clear(): void {
     this.revision++
-    this.el.pause()
+    this.pause()
     if (this.url) {
       this.el.removeAttribute('src')
       this.el.load()

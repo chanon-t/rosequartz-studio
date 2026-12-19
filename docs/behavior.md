@@ -1,0 +1,52 @@
+# Behavior Lab V1
+
+The live behavior controller consumes an intent and coordinates the existing
+animation player, Expression Lab, Living Idle and the shared audio player.
+No backend, streaming platform, LLM, TTS calls or asset modifications are
+included. The default voice mode is V2 for new settings.
+
+## Preview workflow
+
+1. In Lip Sync, upload a voice file. Leave lip sync enabled. The audio stays local.
+2. Open Behavior. Choose Sitting for a seated preview, if desired.
+3. Click Greeting, then Talking or Thank you during playback. Try Laugh or
+   Surprised mid-speech to interrupt. Turn off the voice checkbox for silent tests.
+4. Listening gives an acknowledgment nod and remains attentive until another
+   intent. Stop returns to idle. The controller enables Living Idle and auto blink.
+5. Leave the tab to release behavior control. Manual labs remain independent.
+
+## Contract and ownership
+
+`src/engine/behavior/BehaviorController.ts` is independent of React and VRM.
+`run({ intent: 'greeting', emotion: 'happy', intensity: 0.7, speak: true })`
+is an example request. The caller may omit emotion and intensity to use defaults.
+The host supplies the currently loaded voice through the existing audio player.
+All clips used by the controller are preloaded before the controls are enabled.
+No bone commands are exposed in the intent contract.
+
+| Intent | Action | Completion |
+| --- | --- | --- |
+| idle | Relaxed, mild smile and Living Idle | Persistent |
+| greeting | Happy and Wave | Talking rest if speech remains, then idle |
+| talking | Relaxed and approved hands-together clip | Audio completes, or three-second silent demo |
+| listening | Gentle smile and Nod | Listening until interrupted |
+| thinking | Neutral, gaze offset and Thinking | Idle after a short hold |
+| laugh | Happy and Laugh | Idle after a short hold |
+| thankYou | Happy and Thank You | Talking rest if speech remains, then idle |
+| surprised | Surprised and reaction clip | Idle after a short hold |
+
+The latest intent wins. An interrupted voice is stopped, and the next request
+can play the loaded audio from the beginning. Speech clips play once even if
+the audio lab had Loop enabled. Speech may begin alongside a gesture. The
+controller observes actual audio playback and animation state, then returns
+to Idle after a 0.45 s hold. The viewer calls update inside its existing loop.
+No additional timers advance skeletal animation.
+
+Crossfades use a snapshot of the last composed skeletal pose, including
+interruptions during a previous crossfade. The outgoing pose holds while
+the incoming clip advances. This avoids a cut for disjoint bone sets and
+preserves the existing idle contribution on unaffected bones. Switching
+models discards the transition snapshot and rebinds the current clip to the
+new model. This version has no physical collision solver, continuous
+outgoing clip playback during a crossfade, or layered additive clip stack.
+The artistic quality of transitions across all outfits still needs review.

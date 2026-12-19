@@ -24,6 +24,9 @@ import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
 import { MotionPanel, type IdleState } from './MotionPanel.tsx'
 import { AnimationPanel } from './AnimationPanel.tsx'
+import { BehaviorController, BEHAVIOR_PRESETS, type BehaviorRequest } from '../engine/behavior/BehaviorController.ts'
+import { BehaviorPanel } from './BehaviorPanel.tsx'
+import type { ClipData } from '../engine/animation/types.ts'
 import { LipSyncPanel } from './LipSyncPanel.tsx'
 import { AudioPlayer } from '../engine/audio/AudioPlayer.ts'
 import { LipSyncController } from '../engine/audio/LipSyncController.ts'
@@ -83,6 +86,7 @@ export function Playground() {
   const loadSeq = useRef(0)
   const [overlay, setOverlay] = useState<Overlay>({ visible: true, title: 'Loading RoseQuartz…', detail: '', retry: null })
 
+  const behaviorRef = useRef<BehaviorController | null>(null)
   const [panel, setPanel] = useState<Panel>('presets')
   const [cardSet, setCardSet] = useState<'vrm' | 'studio'>('vrm')
   const [group, setGroup] = useState('All')
@@ -152,6 +156,7 @@ export function Playground() {
   )
 
   const showTab = useCallback((next: Panel) => {
+    if (next !== 'behavior') behaviorRef.current?.release()
     setPanel(next)
     if (scrollRef.current) scrollRef.current.scrollTop = 0
   }, [])
@@ -580,6 +585,65 @@ export function Playground() {
     return () => viewer.setMouthLayer(null)
   }, [viewer, audio])
 
+  // ----- Behavior Lab: preload the small built-in clips, then orchestrate
+  // them synchronously from an intent. No second playback loop.
+  const [behavior, setBehavior] = useState<BehaviorController | null>(null)
+  useEffect(() => {
+    if (!viewer || !audio) return
+    let alive = true
+    let controller: BehaviorController | null = null
+    const ids = [...new Set(Object.values(BEHAVIOR_PRESETS).flatMap(p => 'clip' in p ? [p.clip] : []))]
+    void Promise.all(ids.map(async id => {
+      const entry = BUILT_IN_ANIMATIONS.find(e => e.meta.id === id && e.playable)
+      if (!entry) throw Error('Missing behavior animation: ' + id)
+      return [id, await entry.load(), entry.meta.fade] as const
+    })).then(entries => {
+      if (!alive) return
+      const clips = new Map<string, { clip: ClipData; fade?: number }>(entries.map(([id, clip, fade]) => [id, { clip, fade }]))
+      controller = new BehaviorController({
+        expression: (emotion, intensity, gaze, track) => {
+          const rose = modelRef.current.info?.rose ?? false
+          const key = keyFor(emotion, rose)
+          dispatch({ type: 'choose', id: emotion, weights: emotion === 'neutral' || !valid(key) ? {} : { [key]: 1 },
+            intensity, gaze, track, opening: emotion === 'happy' ? 0 : 1 })
+        },
+        playClip: (id, loop) => {
+          const item = clips.get(id)
+          if (item) viewer.playAnimation(id, item.clip, { loop, fade: item.fade ?? .3 })
+        },
+        stopClip: () => viewer.stopAnimation(),
+        animation: () => viewer.animationState(),
+        voiceLoaded: () => audio.player.loaded,
+        playVoice: () => {
+          audio.player.setLoop(false)
+          return audio.player.replay()
+        },
+        stopVoice: () => audio.player.stop(),
+        voicePlaying: () => audio.player.playing,
+        error: notify,
+      })
+      behaviorRef.current = controller
+      setBehavior(controller)
+      viewer.setBehaviorUpdate(dt => controller?.update(dt))
+    }).catch((e: unknown) => { if (alive) notify(String(e)) })
+    return () => {
+      alive = false
+      controller?.release()
+      behaviorRef.current = null
+      viewer.setBehaviorUpdate(null)
+      setBehavior(null)
+    }
+  }, [viewer, audio, dispatch, valid, notify])
+
+  const runBehavior = (request: BehaviorRequest) => {
+    if (!behavior || !modelRef.current.info || busyRef.current) return
+    setIdle(s => ({ ...s, enabled: true, paused: false }))
+    setAutoBoth(isValidKey(keyFor('blink', modelRef.current.info.rose), modelRef.current.info))
+    // A manually playing voice is stopped before the behavior claims playback.
+    if (audio?.player.playing) audio.player.stop()
+    behavior.run(request)
+  }
+
   const onViewer = useCallback((v: Viewer | null) => setViewer(v), [])
   const onStartError = useCallback((msg: string) => setStartError(msg), [])
 
@@ -663,7 +727,7 @@ export function Playground() {
             </button>
           </div>
           <nav id="tabs">
-            {(['presets', 'morphs', 'gaze', 'motion', 'animation', 'lipsync', 'saved'] as const).map((p) => (
+            {(['presets', 'morphs', 'gaze', 'motion', 'animation', 'lipsync', 'behavior', 'saved'] as const).map((p) => (
               <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={(e) => { showTab(p); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}>
                 {p === 'saved' ? <Icon name="bookmark" /> : null}
                 {p === 'lipsync' ? 'Lip Sync' : p[0]!.toUpperCase() + p.slice(1)}
@@ -770,6 +834,8 @@ export function Playground() {
               onDelete={deleteAnimation}
             />
             <LipSyncPanel hidden={panel !== 'lipsync'} player={audio?.player ?? null} lipSync={audio?.lipSync ?? null} notify={notify} />
+            <BehaviorPanel hidden={panel !== 'behavior'} controller={behavior} player={audio?.player ?? null}
+              seated={seated} canSit={rose} onSeat={changeSeat} run={runBehavior} onAudio={() => showTab('lipsync')} />
             <SavedPanel
               hidden={panel !== 'saved'}
               viewer={viewer}

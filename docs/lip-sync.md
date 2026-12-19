@@ -114,11 +114,11 @@ Their expression `overrideMouth` settings still apply: some models block the mou
 
 Defaults are in [src/data/lipsync.ts](../src/data/lipsync.ts). Changes made in the panel are
 saved under `rosequartz.lipsync.v1` (`{ version: 1, config }`), and **Reset to defaults**
-returns to the file values. Older settings without a mode open in V1.
+returns to the file values. Older settings without a mode open in V2. An explicitly stored mode is preserved.
 
 | Parameter | Default | Effect |
 | --- | --- | --- |
-| Mode | V1 · Volume | Choose V2 · Vowels to estimate the mouth shape while listening. |
+| Mode | V2 · Vowels | Select V1 · Volume for the single-shape version. |
 | Sensitivity | 1.0× | Gain after the gate. Raise it for quiet recordings. |
 | Noise gate | 0.015 RMS | Below this is silence. Raise it if breaths or background noise move the mouth. |
 | Full opening at | 0.18 RMS | RMS that reaches a fully open mouth (before the clamp). Lower it for a livelier mouth. |

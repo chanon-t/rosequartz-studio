@@ -2,7 +2,7 @@
 import type { ExpressionMouth, LipSyncConfig } from '../engine/audio/types.ts'
 
 export const LIP_SYNC_DEFAULTS: Readonly<LipSyncConfig> = {
-  mode: 'volume',
+  mode: 'vowels',
   sensitivity: 1.0,
   gate: 0.015, // RMS
   fullOpen: 0.18, // RMS
@@ -40,7 +40,7 @@ export const LIP_SYNC_KEY = 'rosequartz.lipsync.v1'
 export function sanitizeLipSync(input: unknown): LipSyncConfig {
   const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const out = { ...LIP_SYNC_DEFAULTS }
-  if (src.mode === 'vowels') out.mode = 'vowels'
+  if (src.mode === 'volume' || src.mode === 'vowels') out.mode = src.mode
   for (const k of Object.keys(LIP_SYNC_RANGES) as LipSyncSlider[]) {
     const v = src[k]
     const [min, max] = LIP_SYNC_RANGES[k]
