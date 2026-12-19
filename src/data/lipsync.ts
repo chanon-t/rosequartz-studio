@@ -2,6 +2,7 @@
 import type { ExpressionMouth, LipSyncConfig } from '../engine/audio/types.ts'
 
 export const LIP_SYNC_DEFAULTS: Readonly<LipSyncConfig> = {
+  mode: 'volume',
   sensitivity: 1.0,
   gate: 0.015, // RMS
   fullOpen: 0.18, // RMS
@@ -10,8 +11,10 @@ export const LIP_SYNC_DEFAULTS: Readonly<LipSyncConfig> = {
   maxOpen: 0.7,
 }
 
+export type LipSyncSlider = Exclude<keyof LipSyncConfig, 'mode'>
+
 /** Slider ranges (also used to sanitize stored values). */
-export const LIP_SYNC_RANGES: Record<keyof LipSyncConfig, [min: number, max: number, step: number]> = {
+export const LIP_SYNC_RANGES: Record<LipSyncSlider, [min: number, max: number, step: number]> = {
   sensitivity: [0.25, 4, 0.05],
   gate: [0, 0.1, 0.001],
   fullOpen: [0.05, 0.5, 0.005],
@@ -22,7 +25,7 @@ export const LIP_SYNC_RANGES: Record<keyof LipSyncConfig, [min: number, max: num
 
 /**
  * Fraction of each whole-face emotion's own mouth shape kept while speaking (RoseQuartz).
- * Angry and Sad keep their mouth (it is closed) and give room to the A shape when it opens.
+ * Angry and Sad keep their mouth (it is closed) and give room to speech when it opens.
  * Surprised has an open mouth, so speech replaces it; silent gaps then close the mouth.
  * Happy (Fcl_ALL_Joy) and Relaxed (Fcl_ALL_Fun) use the approved smile rules instead.
  */
@@ -37,7 +40,8 @@ export const LIP_SYNC_KEY = 'rosequartz.lipsync.v1'
 export function sanitizeLipSync(input: unknown): LipSyncConfig {
   const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const out = { ...LIP_SYNC_DEFAULTS }
-  for (const k of Object.keys(LIP_SYNC_RANGES) as (keyof LipSyncConfig)[]) {
+  if (src.mode === 'vowels') out.mode = 'vowels'
+  for (const k of Object.keys(LIP_SYNC_RANGES) as LipSyncSlider[]) {
     const v = src[k]
     const [min, max] = LIP_SYNC_RANGES[k]
     if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.min(max, Math.max(min, v))

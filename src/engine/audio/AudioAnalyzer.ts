@@ -1,8 +1,11 @@
-// Time-domain RMS of an audio node (Web Audio AnalyserNode). Reads on demand, no timers.
+// Shared time and frequency analysis. Read on demand, no timers.
+import type { Spectrum } from './types.ts'
 
 export class AudioAnalyzer {
   readonly node: AnalyserNode
   private readonly buf: Float32Array<ArrayBuffer>
+  private readonly bins: Float32Array<ArrayBuffer>
+  private readonly frame: Spectrum
 
   /** `fftSize` 1024 ≈ 21 ms at 48 kHz: short enough for syllables, long enough to be stable. */
   constructor(ctx: BaseAudioContext, fftSize = 1024) {
@@ -10,6 +13,13 @@ export class AudioAnalyzer {
     this.node.fftSize = fftSize
     this.node.smoothingTimeConstant = 0
     this.buf = new Float32Array(fftSize)
+    this.bins = new Float32Array(this.node.frequencyBinCount)
+    this.frame = { bins: this.bins, binHz: ctx.sampleRate / fftSize }
+  }
+
+  spectrum(): Spectrum {
+    this.node.getFloatFrequencyData(this.bins)
+    return this.frame
   }
 
   /** RMS of the latest window, 0 (silence) … 1 (full-scale square wave). */

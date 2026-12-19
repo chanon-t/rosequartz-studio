@@ -1,16 +1,28 @@
 // Audio lip sync: shared types. Framework-independent.
 import type { Weights } from '../expressions.ts'
 
+/** Latest Web Audio FFT frame in decibels. The source reuses its buffer. */
+export interface Spectrum {
+  bins: Float32Array
+  binHz: number
+}
+
 /** Anything that can report the current loudness of the audio being spoken (file, future TTS stream…). */
 export interface AmplitudeSource {
   /** True while audio is actually playing; analysis is skipped otherwise. */
   readonly playing: boolean
   /** Time-domain RMS of the most recent analysis window (0–1, full scale = 1). */
   rms(): number
+  /** Optional for RMS-only sources. Read immediately after rms(). */
+  spectrum?(): Spectrum | null
+  /** Changes at a discontinuity such as seeking or replacing the file. */
+  readonly revision?: number
 }
 
 /** Lip sync tuning. Defaults live in src/data/lipsync.ts. */
 export interface LipSyncConfig {
+  /** Missing on legacy settings and RMS-only callers. */
+  mode?: 'volume' | 'vowels'
   /** Multiplier applied after the noise gate (1 = unchanged). */
   sensitivity: number
   /** RMS below this is treated as silence. */

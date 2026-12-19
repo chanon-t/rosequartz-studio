@@ -117,7 +117,7 @@ The **Animation** tab plays skeletal animations on the current outfit.
   A clip that animates the hips or legs switches back to standing. Sitting is available on
   Sweet Poison, Maid and Original. It is off on a fresh page load.
 - Choose an expression separately (try Happy with Laugh). Talking moves the upper
-  body only. Speech audio and automatic lip sync are outside this preview.
+  body only. You can play voice audio independently in the Lip Sync tab.
 - Ownership: Living Idle owns the body when no animation plays. An animation takes over the
   bones it uses (with a short fade), idle keeps the rest, and idle takes over again when the
   animation ends. Facial expressions, blinking, gaze and vowels are independent.
@@ -127,10 +127,16 @@ The **Animation** tab plays skeletal animations on the current outfit.
 The authoring guide (file locations, schema, keyframes, rotation conventions, previewing and
 testing across outfits) is [docs/animation.md](docs/animation.md).
 
-## Lip Sync (Audio Lip Sync v1)
+## Lip Sync
 
 The **Lip Sync** tab plays a local audio file (WAV, MP3, M4A, or OGG where the browser
-supports it). Airina's mouth follows its loudness in real time.
+supports it). Play a voice recording, turn on Loop and switch between **V1 · Volume**
+and **V2 · Vowels** without restarting playback. Both use the same loudness settings.
+
+- **V1 · Volume** is the default. It opens the A shape with the voice.
+- **V2 · Vowels** estimates a blend of A, E, I, O and U from the audio spectrum.
+  Five bars show the weight sent to each mouth shape. Use clean speech for comparisons.
+  Results vary with the voice, music and background noise.
 
 - **Audio player**: Upload/Replace, Remove, Play/Pause, Stop, Replay, a timeline, Loop and
   Volume. Audio stays in the tab. It is never uploaded or saved, and it is gone after a reload.
@@ -140,7 +146,7 @@ supports it). Airina's mouth follows its loudness in real time.
   in `src/data/lipsync.ts`.
 - **Live monitor**: audio level (RMS) and mouth opening (0 to 100%) meters, updated at about
   12 Hz.
-- It drives only the A mouth shape (`Fcl_MTH_A`) on top of the selected expression. Happy
+- Both modes apply speech on top of the selected expression. Happy
   talks with a closed smile and smiling eyes, Relaxed with a gentle smile, and Angry and Sad
   keep their brows and eyes. Silent gaps close the mouth.
 - Stopping, pausing or removing the audio restores the exact expression. Presets, thumbnails
@@ -172,8 +178,8 @@ src/engine/      framework-independent: no React imports
   motion/            MotionController, MotionLayer, IdleMotion (procedural idle), noise, types
   animation/         AnimationPlayer (playback, ownership, fades), clips (keyframe/procedural
                      samplers + validation), vrma (VRMA loader), types (schema)
-  audio/             AudioPlayer (local file, single Web Audio graph), AudioAnalyzer (RMS),
-                     LipSyncController (RMS → mouth), mouth (mouth → expression weights)
+  audio/             AudioPlayer (local file, single Web Audio graph), AudioAnalyzer (RMS and spectrum),
+                     LipSyncController, vowels (shape estimation), mouth (expression blending)
 src/data/        characters (approved outfits), expression catalogue, preset storage/import/export
   lipsync.ts         lip sync tuning defaults, ranges, expression mouth table, storage
   motions/idle.ts    Living Idle profiles and tuning values (Calm, Friendly, Attentive), JSON I/O

@@ -2,13 +2,14 @@
 // Per-frame values stay in the engine. This panel polls at ~12 Hz only while visible, writes the
 // meters straight to the DOM and re-renders itself (not the Playground) for the timeline.
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { LIP_SYNC_DEFAULTS, LIP_SYNC_RANGES, saveLipSync } from '../data/lipsync.ts'
+import { LIP_SYNC_DEFAULTS, LIP_SYNC_RANGES, saveLipSync, type LipSyncSlider } from '../data/lipsync.ts'
 import type { AudioPlayer, AudioPlayerState } from '../engine/audio/AudioPlayer.ts'
 import type { LipSyncController } from '../engine/audio/LipSyncController.ts'
 import type { LipSyncConfig } from '../engine/audio/types.ts'
 import { Icon } from './Icon.tsx'
 import { Range } from './Range.tsx'
 
+const MOUTH_LABELS = ['A', 'E', 'I', 'O', 'U'] as const
 const ACCEPT = 'audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm'
 /** RMS shown at the right end of the Audio Level meter. */
 const LEVEL_SCALE = 0.3
@@ -28,6 +29,7 @@ export function LipSyncPanel(p: { hidden: boolean; player: AudioPlayer | null; l
   const levelBar = useRef<HTMLElement>(null)
   const levelOut = useRef<HTMLOutputElement>(null)
   const mouthBar = useRef<HTMLElement>(null)
+  const vowelBars = useRef<(HTMLElement | null)[]>([])
   const mouthOut = useRef<HTMLOutputElement>(null)
 
   useEffect(() => player?.onChange(setSt), [player])
@@ -47,6 +49,11 @@ export function LipSyncPanel(p: { hidden: boolean; player: AudioPlayer | null; l
       if (levelOut.current) levelOut.current.textContent = level.toFixed(3) + ' RMS'
       if (mouthBar.current) mouthBar.current.style.width = 100 * mouth + '%'
       if (mouthOut.current) mouthOut.current.textContent = pct(mouth)
+      const shape = lipSync.shape
+      for (let i = 0; i < shape.length; i++) {
+        const bar = vowelBars.current[i]
+        if (bar) bar.style.width = pct(mouth * shape[i]!)
+      }
     }, 80)
     return () => clearInterval(id)
   }, [p.hidden, player, lipSync])
@@ -84,7 +91,7 @@ export function LipSyncPanel(p: { hidden: boolean; player: AudioPlayer | null; l
     })
   }
 
-  const r = (k: keyof LipSyncConfig) => ({ min: LIP_SYNC_RANGES[k][0], max: LIP_SYNC_RANGES[k][1], step: LIP_SYNC_RANGES[k][2], reset: LIP_SYNC_DEFAULTS[k] })
+  const r = (k: LipSyncSlider) => ({ min: LIP_SYNC_RANGES[k][0], max: LIP_SYNC_RANGES[k][1], step: LIP_SYNC_RANGES[k][2], reset: LIP_SYNC_DEFAULTS[k] })
   const levelMark = (v: number) => Math.min(100, (100 * v) / LEVEL_SCALE) + '%'
   return (
     <section id="lipsync" hidden={p.hidden}>
@@ -143,6 +150,27 @@ export function LipSyncPanel(p: { hidden: boolean; player: AudioPlayer | null; l
         <input id="lipOn" type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         <i></i>
       </label>
+      <div className="lipModes" role="group" aria-label="Lip sync mode">
+        <button id="lipV1" aria-pressed={config.mode !== 'vowels'} onClick={() => setConfig({ mode: 'volume' })}>
+          V1 · Volume
+        </button>
+        <button id="lipV2" aria-pressed={config.mode === 'vowels'} onClick={() => setConfig({ mode: 'vowels' })}>
+          V2 · Vowels
+        </button>
+      </div>
+      <p className="helpText" id="lipModeHint">
+        {config.mode === 'vowels' ? 'Estimates vowel shapes from the sound.' : 'Opens the A shape with the volume of the voice.'}
+      </p>
+      <div className="lipVowels" role="group" aria-label="Live mouth shapes">
+        {MOUTH_LABELS.map((label, i) => (
+          <div key={label}>
+            <span>{label}</span>
+            <div className="meterTrack">
+              <i ref={(el) => { vowelBars.current[i] = el }}></i>
+            </div>
+          </div>
+        ))}
+      </div>
       <Range name="Sensitivity" value={config.sensitivity} {...r('sensitivity')} fmt={(v) => v.toFixed(2) + '×'} onChange={(v) => setConfig({ sensitivity: v })} />
       <Range name="Noise gate" value={config.gate} {...r('gate')} fmt={(v) => v.toFixed(3) + ' RMS'} onChange={(v) => setConfig({ gate: v })} />
       <Range name="Full opening at" value={config.fullOpen} {...r('fullOpen')} fmt={(v) => v.toFixed(3) + ' RMS'} onChange={(v) => setConfig({ fullOpen: v })} />
@@ -181,7 +209,7 @@ export function LipSyncPanel(p: { hidden: boolean; player: AudioPlayer | null; l
         </div>
       </div>
       <p className="helpText" id="lipHelp">
-        Markers: noise gate and the level that reaches full opening (after sensitivity), and the maximum mouth opening. Lip sync drives the A mouth shape on top of the current expression and never changes it; body animations are independent.
+        Markers show the noise gate, full opening level and maximum opening. Switch modes during playback to compare. Both modes keep your expression and body animation.
       </p>
     </section>
   )

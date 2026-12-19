@@ -90,3 +90,10 @@ nav{gap:0;padding-inline:min(var(--pad),12px)}nav button{font-size:13px;padding:
 #seatedControl{margin:8px 0 12px}#animList{margin-top:10px;max-height:clamp(146px,23vh,265px);overflow:auto;padding-right:6px}#animList .apply{padding:4px 0}.animName{display:flex;flex-direction:column;gap:3px;text-align:left}.animMeta{font-size:12px;font-weight:400;color:var(--muted)}#animInfo{margin-top:12px}#animation .fileActions{margin-top:16px}#animHelp{margin-top:15px}
 .lipHead{margin-top:26px}#audioName{margin-top:10px;overflow-wrap:anywhere}#lipsync .fileActions{margin-top:14px}.meter{margin-top:14px}.meter .name{font-size:14px}.meter output{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}.meterTrack{position:relative;height:8px;margin-top:8px;border-radius:8px;background:var(--line);overflow:hidden}.meterTrack i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--primary);border-radius:8px;transition:width 80ms linear}.meterTrack .mark{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#766f83;opacity:.55}.meterTrack .mark.full{background:var(--deep)}#lipHelp{margin-top:14px}
 #tabs{overflow-x:auto;scrollbar-width:none;gap:10px}#tabs::-webkit-scrollbar{display:none}#tabs button{flex:none;white-space:nowrap}
+.lipModes{display:flex;gap:4px;padding:4px;margin:12px 0 8px;background:#f5f3f9;border-radius:12px}
+.lipModes button{flex:1;min-height:36px;border-radius:9px;color:var(--muted)}
+.lipModes button:hover{color:var(--deep)}
+.lipModes button[aria-pressed=true]{color:#fff;background:var(--primary)}
+#lipModeHint{font-size:13px}
+.lipVowels{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0 18px;text-align:center;font-size:13px;font-weight:700;color:var(--deep)}
+.lipVowels .meterTrack{height:6px;margin-top:5px}

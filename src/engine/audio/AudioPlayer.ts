@@ -4,7 +4,7 @@
 // One element and one graph per player, so there is never duplicate playback.
 // The AudioContext is created on the first play (a user gesture) to satisfy autoplay rules.
 import { AudioAnalyzer } from './AudioAnalyzer.ts'
-import type { AmplitudeSource } from './types.ts'
+import type { AmplitudeSource, Spectrum } from './types.ts'
 
 export interface AudioPlayerState {
   name: string
@@ -25,14 +25,18 @@ export class AudioPlayer implements AmplitudeSource {
   private listeners = new Set<(s: AudioPlayerState) => void>()
   private loadToken = 0
   private disposed = false
+  revision = 0
   name = ''
   private vol = 1
 
   constructor() {
     this.el = new Audio()
     this.el.preload = 'auto'
+    this.el.addEventListener('seeking', this.onSeek)
     for (const ev of ['play', 'pause', 'ended', 'durationchange', 'emptied']) this.el.addEventListener(ev, this.emit)
   }
+
+  private onSeek = () => { this.revision++ }
 
   private emit = () => {
     const s = this.state()
@@ -146,6 +150,10 @@ export class AudioPlayer implements AmplitudeSource {
     return this.playing && this.analyzer ? this.analyzer.rms() : 0
   }
 
+  spectrum(): Spectrum | null {
+    return this.playing && this.analyzer ? this.analyzer.spectrum() : null
+  }
+
   /** Remove the audio and release its object URL. */
   remove(): void {
     this.loadToken++
@@ -154,6 +162,7 @@ export class AudioPlayer implements AmplitudeSource {
   }
 
   private clear(): void {
+    this.revision++
     this.el.pause()
     if (this.url) {
       this.el.removeAttribute('src')
@@ -170,6 +179,7 @@ export class AudioPlayer implements AmplitudeSource {
     this.loadToken++
     this.clear()
     for (const ev of ['play', 'pause', 'ended', 'durationchange', 'emptied']) this.el.removeEventListener(ev, this.emit)
+    this.el.removeEventListener('seeking', this.onSeek)
     this.listeners.clear()
     this.analyzer?.dispose()
     this.source?.disconnect()
