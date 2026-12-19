@@ -23,6 +23,10 @@ import { cloneIdle, exportIdleJson, IDLE_PROFILES, loadIdle, parseIdleJson, save
 import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
 import { MotionPanel, type IdleState } from './MotionPanel.tsx'
+import { AnimationPanel } from './AnimationPanel.tsx'
+import { BUILT_IN_ANIMATIONS, forget, type LibraryEntry } from '../data/animations/index.ts'
+import { deleteImported, importVrma, listImported, loadPrefs, savePrefs } from '../data/animations/imported.ts'
+import { IDLE_STATE, type AnimationState } from '../engine/animation/types.ts'
 import { Icon } from './Icon.tsx'
 import { labReducer, initialLab, viewerTarget, type LabAction, type LabState } from './labState.ts'
 import { Modal, type DialogSpec } from './Modal.tsx'
@@ -239,6 +243,94 @@ export function Playground() {
   useEffect(() => {
     saveIdle({ profile: idle.profile, config: idle.config })
   }, [idle.profile, idle.config])
+
+  // ----- Animation Lab (per-frame playback lives in the engine; React gets ~10 Hz state) -----
+  const [animState, setAnimState] = useState<AnimationState>(IDLE_STATE)
+  const [imported, setImported] = useState<LibraryEntry[]>([])
+  const [animPrefs, setAnimPrefs] = useState(loadPrefs)
+  const [animBusy, setAnimBusy] = useState(false)
+  const animEntries = [...BUILT_IN_ANIMATIONS, ...imported]
+  const animSel = animEntries.find((e) => e.meta.id === animPrefs.selected) ?? animEntries.find((e) => e.playable) ?? null
+  const animItem = (e: LibraryEntry | null) => (e ? (animPrefs.items[e.meta.id] ?? { loop: e.meta.loop, speed: e.meta.speed }) : { loop: false, speed: 1 })
+  const animOpts = animItem(animSel)
+  useEffect(() => viewer?.onAnimationState(setAnimState), [viewer])
+  useEffect(() => {
+    let live = true
+    listImported()
+      .then((list) => live && setImported(list))
+      .catch(() => notify('Imported animations are unavailable in this browser.'))
+    return () => {
+      live = false
+    }
+  }, [notify])
+  useEffect(() => savePrefs(animPrefs), [animPrefs])
+  const setAnimItem = (patch: Partial<{ loop: boolean; speed: number }>) => {
+    if (!animSel) return
+    setAnimPrefs((p) => ({ ...p, items: { ...p.items, [animSel.meta.id]: { ...animOpts, ...patch } } }))
+  }
+  const playEntry = async (e: LibraryEntry, opts: { at?: number; paused?: boolean } = {}) => {
+    const v = viewerRef.current
+    if (!v || !e.playable) return
+    setAnimBusy(true)
+    try {
+      const clip = await e.load()
+      const o = animItem(e)
+      viewerRef.current?.playAnimation(e.meta.id, clip, { loop: o.loop, speed: o.speed, fade: e.meta.fade, ...opts })
+    } catch (err) {
+      notify('Could not play animation. ' + (err instanceof Error ? err.message : String(err)))
+    } finally {
+      setAnimBusy(false)
+    }
+  }
+  const animMine = !!animSel && animState.active && animState.id === animSel.meta.id
+  const animPlayPause = () => {
+    if (!animSel) return
+    if (animMine) viewerRef.current?.setAnimationPaused(animState.playing)
+    else void playEntry(animSel)
+  }
+  const animSeek = (t: number) => {
+    if (!animSel) return
+    if (animMine) viewerRef.current?.seekAnimation(t)
+    else void playEntry(animSel, { at: t, paused: true })
+  }
+  const importAnimation = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    setAnimBusy(true)
+    try {
+      const { entry, info, stored } = await importVrma(f)
+      setImported((l) => [...l, entry])
+      setAnimPrefs((p) => ({ ...p, selected: entry.meta.id }))
+      notify(
+        `Imported ${entry.meta.name} · ${info.bones} bones, ${info.duration.toFixed(2)} s` +
+          (stored ? '' : ' · not saved (browser storage unavailable)'),
+      )
+      const clip = await entry.load()
+      viewerRef.current?.playAnimation(entry.meta.id, clip, { loop: false, speed: 1, fade: entry.meta.fade })
+    } catch (err) {
+      notify('Could not import VRMA. ' + (err instanceof Error ? err.message : String(err)))
+    } finally {
+      setAnimBusy(false)
+    }
+  }
+  const deleteAnimation = (entry: LibraryEntry) =>
+    setDialog({
+      title: 'Delete animation?',
+      body: 'Remove “' + entry.meta.name + '” from this browser?',
+      ok: 'Delete',
+      onConfirm: () => {
+        if (viewerRef.current?.animationState().id === entry.meta.id) viewerRef.current.stopAnimation(false)
+        forget(entry.meta.id)
+        setImported((l) => l.filter((x) => x !== entry))
+        setAnimPrefs((p) => {
+          const items = { ...p.items }
+          delete items[entry.meta.id]
+          return { selected: p.selected === entry.meta.id ? undefined : p.selected, items }
+        })
+        deleteImported(entry.meta.id).catch(() => notify('Could not delete the stored file.'))
+      },
+    })
 
   const editIdle = (fn: (c: IdleConfig) => IdleConfig) => setIdle((s) => ({ ...s, profile: 'custom', config: fn(s.config) }))
   const exportIdle = () =>
@@ -520,7 +612,7 @@ export function Playground() {
             </button>
           </div>
           <nav id="tabs">
-            {(['presets', 'morphs', 'gaze', 'motion', 'saved'] as const).map((p) => (
+            {(['presets', 'morphs', 'gaze', 'motion', 'animation', 'saved'] as const).map((p) => (
               <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={() => showTab(p)}>
                 {p === 'saved' ? <Icon name="bookmark" /> : null}
                 {p[0]!.toUpperCase() + p.slice(1)}
@@ -592,6 +684,31 @@ export function Playground() {
               setAuto={setAutoBoth}
               onImport={importIdle}
               onExport={exportIdle}
+            />
+            <AnimationPanel
+              hidden={panel !== 'animation'}
+              entries={animEntries}
+              selected={animSel}
+              select={(id) => setAnimPrefs((p) => ({ ...p, selected: id }))}
+              state={animState}
+              loop={animOpts.loop}
+              speed={animOpts.speed}
+              busy={animBusy}
+              onPlayPause={animPlayPause}
+              onStop={() => viewerRef.current?.stopAnimation()}
+              onReplay={() => animSel && void playEntry(animSel)}
+              onSeek={animSeek}
+              onSpeed={(v) => {
+                setAnimItem({ speed: v })
+                if (animMine) viewerRef.current?.setAnimationSpeed(v)
+              }}
+              onLoop={(on) => {
+                setAnimItem({ loop: on })
+                if (animMine) viewerRef.current?.setAnimationLoop(on)
+              }}
+              onResetPose={() => viewerRef.current?.resetPose()}
+              onImport={importAnimation}
+              onDelete={deleteAnimation}
             />
             <SavedPanel
               hidden={panel !== 'saved'}

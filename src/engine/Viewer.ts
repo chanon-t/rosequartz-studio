@@ -20,6 +20,8 @@ import {
   type Weights,
 } from './expressions.ts'
 import { MotionController } from './motion/MotionController.ts'
+import type { PlayOptions } from './animation/AnimationPlayer.ts'
+import type { AnimationState, ClipData } from './animation/types.ts'
 import type { IdleConfig } from './motion/types.ts'
 import { SoftwareRenderer } from './SoftwareRenderer.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource, type RendererLike } from './types.ts'
@@ -115,6 +117,10 @@ export class Viewer {
   private observer: ResizeObserver
   private lastNow = 0
   private springsOn = true
+  private wasLive = false
+  private animListeners = new Set<(s: AnimationState) => void>()
+  private animVersion = -1
+  private animEmitAt = 0
   private readonly headPos = new V()
 
   constructor({ container, forceCpu = false }: ViewerOptions) {
@@ -398,10 +404,13 @@ export class Viewer {
     const dt = this.lastNow ? Math.min(MAX_DT, Math.max(0, (now - this.lastNow) / 1000)) : 0
     this.lastNow = now
     const live = this.motion.running
+    if (this.wasLive && !live) this.endLive()
+    this.wasLive = live
 
-    // 1–2. Procedural body and head motion (relative to the reference pose).
+    // 1–2. Procedural body/head motion and skeletal animation (relative to the reference pose).
     const manual = this.g[0] !== 0 || this.g[1] !== 0
     if (live) this.motion.update(dt, this.comparing || this.track || manual ? 'locked' : 'free')
+    this.emitAnimation(now)
 
     // 5. Blink timing (seeded while Living Idle runs, original timing otherwise).
     let blink = 0
@@ -467,6 +476,63 @@ export class Viewer {
     }
   }
 
+  /** Live pipeline ended (idle off, animation finished): rest springs, static pipeline resumes. */
+  private endLive(): void {
+    this.vrm?.springBoneManager?.reset()
+    if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
+    this.dirty = true
+  }
+
+  // ----- Skeletal animation (clips come from src/data/animations or VRMA imports) -----
+
+  playAnimation(id: string, clip: ClipData, options?: PlayOptions): void {
+    this.motion.player.play(id, clip, options)
+    if (!this.wasLive) this.lastNow = 0
+    this.dirty = true
+  }
+  stopAnimation(fade = true): void {
+    this.motion.player.stop(fade)
+    this.dirty = true
+  }
+  setAnimationPaused(on: boolean): void {
+    this.motion.player.setPaused(on)
+    this.dirty = true
+  }
+  seekAnimation(t: number): void {
+    this.motion.player.seek(t)
+    this.dirty = true
+  }
+  setAnimationSpeed(v: number): void { this.motion.player.setSpeed(v) }
+  setAnimationLoop(on: boolean): void { this.motion.player.setLoop(on) }
+  animationState(): AnimationState { return this.motion.player.state() }
+
+  /** Stop any animation immediately and return to the reference pose (idle restarts if on). */
+  resetPose(): void {
+    this.motion.player.stop(false)
+    this.motion.reset()
+    this.vrm?.springBoneManager?.reset()
+    this.lastNow = 0
+    if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
+    this.dirty = true
+  }
+
+  /** Subscribe to playback state: immediately on changes, ~10×/s while playing. */
+  onAnimationState(fn: (s: AnimationState) => void): () => void {
+    this.animListeners.add(fn)
+    fn(this.motion.player.state())
+    return () => this.animListeners.delete(fn)
+  }
+
+  private emitAnimation(now: number): void {
+    const player = this.motion.player
+    const changed = player.version !== this.animVersion
+    if (!changed && !(player.active && now - this.animEmitAt > 100)) return
+    this.animVersion = player.version
+    this.animEmitAt = now
+    const st = player.state()
+    for (const fn of this.animListeners) fn(st)
+  }
+
   // ----- Living Idle commands (values come from the app; see src/data/motions) -----
 
   configureIdle(config: IdleConfig): void {
@@ -481,12 +547,9 @@ export class Viewer {
 
   setIdleEnabled(on: boolean): void {
     this.motion.setEnabled(on)
-    this.lastNow = 0
-    if (!on) {
-      // Back to the exact reference pose and rest springs; the static pipeline takes over.
-      this.vrm?.springBoneManager?.reset()
-      if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
-    }
+    if (!this.wasLive) this.lastNow = 0
+    // When nothing else keeps the live pipeline running, the next frame calls endLive():
+    // exact reference pose, rested springs, static Expression Lab pipeline.
     this.dirty = true
   }
 
@@ -564,7 +627,9 @@ export class Viewer {
       VRMUtils.deepDispose(this.vrm.scene)
       this.vrm = null
     }
+    this.motion.player.stop(false)
     this.motion.detach()
+    this.animListeners.clear()
     this.meshes = []
     this.cache = {}
     this.renderer.dispose?.()

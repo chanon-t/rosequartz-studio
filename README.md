@@ -93,6 +93,30 @@ clothing.
 Architecture, the frame pipeline, gaze priority and a tuning guide for Astra are in
 [docs/motion.md](docs/motion.md).
 
+## Animation Lab (Phase 3.2)
+
+The **Animation** tab plays skeletal animations on the current outfit.
+
+- Library list with search and category filter, then Play/Pause, Stop, Replay, Loop, Playback
+  speed, a Timeline scrubber (current time / duration) and Reset pose.
+- **Import VRMA** loads a local `.vrma` file, validates it, retargets it to the current VRM's
+  normalized humanoid and previews it at once. Imported files are stored in this browser's
+  IndexedDB (never in localStorage, never uploaded) and can be deleted from the list.
+- Two sources: VRMA files, and keyframe or procedural clips written in code
+  (`src/data/animations/clips/`). Permanent VRMA files go in `src/assets/animations/` and are
+  committed to Git.
+- Wave, Nod, Shake Head, Talking Gesture and Thinking are **templates** (listed as "Template ·
+  not animated yet", not playable) waiting for Astra. Two **Diagnostic** clips only show that
+  the engine works.
+- Ownership: Living Idle owns the body when no animation plays. An animation takes over the
+  bones it uses (with a short fade), idle keeps the rest, and idle takes over again when the
+  animation ends. Facial expressions, blinking, gaze and vowels are independent.
+- Playback continues across outfit switches. Loop and speed choices per animation persist
+  under `rosequartz.animations.v1`.
+
+The authoring guide (file locations, schema, keyframes, rotation conventions, previewing and
+testing across outfits) is [docs/animation.md](docs/animation.md).
+
 ## Saved presets and data transfer
 
 Presets use the same browser-local keys as the reference: `rosequartz.lab.v1.rose` for the
@@ -112,10 +136,16 @@ src/engine/      framework-independent: no React imports
   SoftwareRenderer.ts  CPU fallback when WebGL 2 is unavailable
   background.ts, camera.ts, assets.ts (bundled/offline/local byte sources), types.ts
   motion/            MotionController, MotionLayer, IdleMotion (procedural idle), noise, types
+  animation/         AnimationPlayer (playback, ownership, fades), clips (keyframe/procedural
+                     samplers + validation), vrma (VRMA loader), types (schema)
 src/data/        characters (approved outfits), expression catalogue, preset storage/import/export
   motions/idle.ts    Living Idle profiles and tuning values (Calm, Friendly, Attentive), JSON I/O
+  animations/        library registry (auto-discovers clips/ and src/assets/animations/),
+                     clips/ (code-authored animations), imported.ts (IndexedDB VRMA store, prefs)
+src/assets/animations/  permanent project VRMA files (+ optional JSON sidecars)
 src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
-                 panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab), labState
+                 panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab),
+                 AnimationPanel (Animation Lab), labState
 src/offline/     GLB packer + portable HTML assembler (Node script and in-browser)
 scripts/         setup-assets, build-offline, e2e
 tests/           Vitest suites
@@ -139,6 +169,12 @@ public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
   captured reference pose. React only sends commands: `configureIdle()`, `setIdleEnabled()`,
   `setIdlePaused()` and `resetIdle()`. New layers implement `MotionLayer`. See
   [docs/motion.md](docs/motion.md).
+- **Animation.** `viewer.playAnimation(id, clip, options)`, `stopAnimation()`,
+  `setAnimationPaused()`, `seekAnimation()`, `setAnimationSpeed()`, `setAnimationLoop()`,
+  `resetPose()` and `onAnimationState(fn)` (about 10 Hz progress, not per frame). Playback
+  runs inside the same render loop as idle. Definitions live in `src/data/animations/`, so
+  adding an animation never touches the viewer or React. See
+  [docs/animation.md](docs/animation.md).
 
 Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer diagnostics), and
 `?renderer=cpu` forces the CPU fallback.

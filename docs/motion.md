@@ -4,6 +4,10 @@ Phase 3.1 adds a procedural idle prototype and the motion infrastructure that la
 animation layers will use. The character assets are untouched. All motion is applied at
 runtime to the normalised VRM humanoid bones.
 
+Skeletal animation clips (Phase 3.2) run through the same `MotionController`. The
+active clip overwrites only the bones it owns, on top of the idle pose. See
+[animation.md](animation.md).
+
 ## Files
 
 | File | Role |

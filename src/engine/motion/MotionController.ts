@@ -2,8 +2,11 @@
 // The reference pose is captured once per model after loading; every frame sets
 // bone = reference × offset, so rotations never accumulate error over time.
 // Disabling restores the captured pose exactly.
+// Bone ownership: Living Idle (or the reference pose) owns the body; an active skeletal
+// animation (AnimationPlayer) takes over the bones it lists and hands them back when it ends.
 import * as T from 'three'
 import type { VRM } from '@pixiv/three-vrm'
+import { AnimationPlayer } from '../animation/AnimationPlayer.ts'
 import { IdleMotion } from './IdleMotion.ts'
 import { MotionFrame, type MotionLayer } from './MotionLayer.ts'
 import type { BoneName, GazeMode, IdleConfig } from './types.ts'
@@ -24,6 +27,8 @@ export class MotionController {
   readonly frame = new MotionFrame()
   readonly layers: MotionLayer[] = []
   idle: IdleMotion | null = null
+  /** Skeletal clip playback (VRMA, keyframes, procedural). */
+  readonly player = new AnimationPlayer()
   private enabled = false
   private paused = false
   private ref = new Map<BoneName, RefBone>()
@@ -49,23 +54,27 @@ export class MotionController {
       const node = vrm.humanoid.getNormalizedBoneNode(name as BoneName)
       if (node) this.ref.set(name as BoneName, { node, q: node.quaternion.clone(), p: node.position.clone() })
     }
+    this.player.bind(vrm)
     if (this.running) this.applyPose()
   }
 
+  /** Forget the current model. An active animation is kept and continues on the next attach (outfit switch). */
   detach(): void {
+    this.player.bind(null)
     this.vrm = null
     this.ref.clear()
   }
 
   get isEnabled(): boolean { return this.enabled }
   get isPaused(): boolean { return this.paused }
-  /** Enabled and attached: the viewer runs the continuous pipeline. */
-  get running(): boolean { return this.enabled && !!this.vrm && this.layers.length > 0 }
+  /** Idle enabled or an animation active: the viewer runs the continuous pipeline. */
+  get running(): boolean { return !!this.vrm && (this.idleActive || this.player.active) }
+  private get idleActive(): boolean { return this.enabled && this.layers.length > 0 }
 
   setEnabled(on: boolean): void {
     if (on === this.enabled) return
     this.enabled = on
-    if (!on) this.restorePose()
+    if (!on && !this.player.active) this.restorePose()
   }
 
   setPaused(on: boolean): void { this.paused = on }
@@ -74,7 +83,8 @@ export class MotionController {
   reset(): void {
     for (const l of this.layers) l.reset(l === this.idle && this.idle ? this.idle.config.seed : 0)
     this.frame.clear()
-    this.restorePose()
+    if (this.player.active) this.applyPose()
+    else this.restorePose()
   }
 
   /**
@@ -83,18 +93,26 @@ export class MotionController {
    */
   update(dt: number, gazeMode: GazeMode): boolean {
     if (!this.running) return false
-    const speed = this.idle ? Math.max(0, this.idle.config.speed) : 1
-    const mdt = this.paused ? 0 : dt * speed
-    // Recomputed even when paused (dt = 0): time stands still but live tuning still shows.
     this.frame.clear()
-    for (const l of this.layers) if (l.enabled) l.update({ dt: mdt, gazeMode }, this.frame)
+    if (this.idleActive) {
+      const speed = this.idle ? Math.max(0, this.idle.config.speed) : 1
+      const mdt = this.paused ? 0 : dt * speed
+      // Recomputed even when paused (dt = 0): time stands still but live tuning still shows.
+      for (const l of this.layers) if (l.enabled) l.update({ dt: mdt, gazeMode }, this.frame)
+    }
+    this.player.update(dt)
+    if (!this.running) {
+      // The animation finished and idle is off: back to the exact reference pose.
+      this.restorePose()
+      return false
+    }
     this.applyPose()
     return true
   }
 
   /** Seconds until the next automatic blink, if a layer schedules blinks. */
   nextBlinkDelay(): number | null {
-    return this.idle && this.running ? this.idle.nextBlinkDelay() : null
+    return this.idle && this.idleActive && this.vrm ? this.idle.nextBlinkDelay() : null
   }
 
   /** Sum of head-chain rotation offsets [yaw, pitch] in radians (for eye compensation). */
@@ -104,15 +122,22 @@ export class MotionController {
     for (const b of HEAD_CHAIN) {
       const v = this.frame.bones.get(b)
       if (v && this.ref.has(b)) {
-        pitch += v[0]
-        yaw += v[1]
+        // Bones driven by an animation are not compensated (the eyes ride with the gesture).
+        const k = 1 - this.player.weightFor(b)
+        pitch += v[0] * k
+        yaw += v[1] * k
       }
     }
     return [yaw, pitch]
   }
 
-  /** bone = reference × offset for every captured bone; missing optional bones are skipped. */
+  /**
+   * 1. bone = reference × idle offset (missing optional bones are skipped);
+   * 2. bones owned by the active animation are then overwritten (faded by its weight).
+   * Each bone is written once per frame from the reference, so nothing accumulates.
+   */
   applyPose(): void {
+    const anim = this.player.active
     for (const [name, r] of this.ref) {
       const v = this.frame.bones.get(name)
       if (v) {
@@ -120,6 +145,10 @@ export class MotionController {
         r.node.quaternion.copy(r.q).multiply(offset.setFromEuler(euler))
       } else r.node.quaternion.copy(r.q)
       r.node.position.copy(r.p)
+      if (anim) {
+        this.player.writeRotation(name, r.q, r.node)
+        if (name === 'hips') this.player.writeHips(r.p, r.node)
+      }
     }
   }
 
