@@ -40,6 +40,7 @@ export class MotionController {
   private paused = false
   private ref = new Map<BoneName, RefBone>()
   private vrm: VRM | null = null
+  private outfit = ''
 
   /** Create or update the idle layer configuration (values come from the app/data layer). */
   configureIdle(config: IdleConfig): void {
@@ -54,7 +55,8 @@ export class MotionController {
   }
 
   /** Capture the reference pose of a freshly loaded model (call after the initial pose is set). */
-  attach(vrm: VRM): void {
+  attach(vrm: VRM, outfit = ''): void {
+    this.outfit = outfit
     this.vrm = vrm
     this.ref.clear()
     for (const [name] of Object.entries(vrm.humanoid.humanBones)) {
@@ -145,6 +147,7 @@ export class MotionController {
    */
   applyPose(): void {
     const anim = this.player.active
+    const seated = this.posture ? this.player.seatedPose(this.outfit) : undefined
     for (const [name, r] of this.ref) {
       const v = this.frame.bones.get(name)
       const base = this.posture?.rotations.get(name) ?? r.q
@@ -157,7 +160,7 @@ export class MotionController {
       r.node.position.copy(r.p)
       if (name === 'hips' && this.posture) r.node.position.y -= this.posture.drop
       if (anim) {
-        this.player.writeRotation(name, base, r.node)
+        this.player.writeRotation(name, base, r.node, seated?.get(name))
         if (name === 'hips') this.player.writeHips(r.p, r.node)
       }
     }

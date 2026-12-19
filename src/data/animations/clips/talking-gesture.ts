@@ -23,8 +23,8 @@ const accent: Arm = {
   fingers: [.53, .64, .56], palm: [.78, -.01, -.62], shape: 'near',
 }
 
-const clip = gesture('talking.gesture', 'Talking Gesture', 'Talking',
-  'Three conversational beats, with one arm resting softly as the other speaks.', 8.4,
+const clip = gesture('talking.gesture', 'Explaining', 'Talking',
+  'Three hand gestures for a point that needs emphasis.', 8.4,
   ['chat', 'explain', 'hands', 'speech'], {
     // Start the turn through the ribcage before the elbow leaves the side.
     chest: keys([0,0,0,0], [.29,-1.7,3.3,-.7], [.94,1.52,4.6,1.7], [1.77,.46,2,.65],
@@ -38,7 +38,7 @@ const clip = gesture('talking.gesture', 'Talking Gesture', 'Talking',
     head: keys([0,0,0,0], [.68,-2,-1,-2.7], [1.16,2.6,-3,-1.5], [1.74,.1,-2,0], [2.16,2,-1,1],
       [2.91,-.5,.6,1.1], [3.41,-2,2,3.1], [4.13,3,3,1.8], [4.84,.4,1,-.4], [5.62,-1,-1,-2],
       [6.14,3,-2,-1.2], [6.53,1,0,-1.5], [6.89,2.7,-1,1.1], [7.73,-.4,0,0], [8.4,0,0,0]),
-  }, true, .18)
+  }, false, .18)
 
 // Share the torso with Living Idle instead of flattening the inhale for 8.4 s.
 clip.rotationWeight = bone => bone === 'chest' ? .6 : bone.endsWith('Shoulder') ? .55 : 1

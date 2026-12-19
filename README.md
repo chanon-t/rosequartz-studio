@@ -106,13 +106,17 @@ The **Animation** tab plays skeletal animations on the current outfit.
   (`src/data/animations/clips/`). Permanent VRMA files go in `src/assets/animations/` and are
   committed to Git.
 - **Sitting Idle** in the Animation tab seats Airina, selects Bust and turns on Living Idle.
-  Choose **Wave → Play** to greet the camera or **Talking Gesture** for a looping conversation.
-  **Nod**, **Shake Head**, **Thinking**, **Thank You**, **Laugh** and **Surprised** are one-shots.
+  Choose **Talking → Play** to hold the hands together in front when standing or on the lap
+  when seated. Leave Loop on between sentences. Enable Living Idle for breathing and gaze
+  when standing. The hands settle once, even across loop boundaries.
+- **Wave**, **Nod**, **Shake Head**, **Thinking**, **Thank You**, **Laugh** and **Surprised**
+  are one-shots. **Explaining** is the former Talking Gesture, now a one-shot by default.
+  If you saved Loop for that clip, switch Loop off to play it once.
   The two Diagnostic clips remain available for engine checks.
 - **Stop** and **Reset pose** keep the seat. Switch Sitting Idle off to stand up again.
   A clip that animates the hips or legs switches back to standing. Sitting is available on
   Sweet Poison, Maid and Original. It is off on a fresh page load.
-- Choose an expression separately (try Happy with Laugh). Talking Gesture moves the upper
+- Choose an expression separately (try Happy with Laugh). Talking moves the upper
   body only. Speech audio and automatic lip sync are outside this preview.
 - Ownership: Living Idle owns the body when no animation plays. An animation takes over the
   bones it uses (with a short fade), idle keeps the rest, and idle takes over again when the

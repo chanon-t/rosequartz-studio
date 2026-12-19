@@ -167,13 +167,18 @@ export class AnimationPlayer {
   weightFor(bone: BoneName): number {
     if (!this.owned.has(bone)) return 0
     const weight = this.clip?.rotationWeight
-    return weight ? this.weight * T.MathUtils.clamp(weight(bone, this.time), 0, 1) : this.weight
+    const ramp = this.clip?.fadeWeight
+    const fade = ramp ? T.MathUtils.clamp(ramp(bone, this.weight), 0, 1) : this.weight
+    return weight ? fade * T.MathUtils.clamp(weight(bone, this.time), 0, 1) : fade
   }
 
+  /** Resolve on pose application so outfit changes also work during pause and seek. */
+  seatedPose(outfit: string) { return this.clip?.seatedPose?.(outfit) }
+
   /** Blend an owned bone from its idle pose (`node` as posed) towards the clip pose. */
-  writeRotation(bone: BoneName, ref: T.Quaternion, node: T.Object3D): void {
+  writeRotation(bone: BoneName, ref: T.Quaternion, node: T.Object3D, seated?: T.Quaternion): void {
     const w = this.weightFor(bone)
-    const q = this.sample.rotations.get(bone)
+    const q = seated ?? this.sample.rotations.get(bone)
     if (!w || !q) return
     if (this.clip!.space === 'absolute') {
       target.copy(q)

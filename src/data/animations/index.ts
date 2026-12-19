@@ -107,7 +107,7 @@ function build(): LibraryEntry[] {
     if (e.error) console.warn(`[animations] ${e.meta.id || '?'}: ${e.error}`)
   }
   const order: Record<string, number> = { ready: 0, diagnostic: 1, template: 2 }
-  const featured = ['gesture.wave', 'talking.gesture', 'head.nod']
+  const featured = ['talking.rest', 'gesture.wave', 'head.nod', 'talking.gesture']
   const rank = (id: string) => {
     const index = featured.indexOf(id)
     return index < 0 ? featured.length : index

@@ -82,7 +82,7 @@ reason, and a console warning):
 import type { ProceduralAnimation } from '../../../engine/animation/types.ts'
 
 const clip: ProceduralAnimation = {
-  id: 'talking.gesture', name: 'Talking gesture', description: '…', category: 'Talking',
+  id: 'example.gesture', name: 'Example gesture', description: '…', category: 'Talking',
   duration: 3, source: 'procedural', loop: true, speed: 1, tags: [], status: 'ready',
   bones: ['rightUpperArm', 'rightLowerArm'],   // bones this clip owns
   evaluate(t, pose) {                           // t in seconds, 0 … duration
@@ -147,7 +147,19 @@ and wrist-to-fingertip directions plus the palm normal and a finger shape. Use `
 the ends of a clip and `lift` as a waypoint. For a loop, match the first and last poses.
 Keep the head, finger, hand and torso beats slightly staggered.
 
-For a hand that should come to rest between phrases, see [Talking Gesture](../src/data/animations/clips/talking-gesture.ts)
+[Talking](../src/data/animations/clips/talking.ts) (`talking.rest`) loops continuously.
+Start it once for a conversation and drive expressions and vowels independently. Its hands
+move with the chest. To preserve contact, both shoulders and arms stay at full weight
+after the entry fade. Only the chest and head have repeating keys.
+
+- `fadeWeight(bone, progress)` shapes the handover independently of clip time. Progress
+  runs from 0 to 1 on entry and back to 0 on stop. The supporting hand settles first.
+- `seatedPose(outfit)` returns precomputed local rotations for a subset of the owned
+  bones. They replace the sampled rotations before blending, including while paused.
+  Talking raises both forearms slightly over the Maid apron. Other outfits use the
+  standard lap pose. Clips without these options follow the original player behavior.
+
+For a hand that should come to rest between phrases, see [Explaining](../src/data/animations/clips/talking-gesture.ts)
 and [Wave](../src/data/animations/clips/gesture-wave.ts). Wrap the clip in
 [`phraseArms`](../src/data/animations/phrasing.ts) and give each arm its own ordered,
 non-overlapping phrases. Each phrase has a list of beats in clip seconds and a `rise`

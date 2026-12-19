@@ -282,7 +282,7 @@ export class Viewer {
     this.releaseSeat?.()
     this.releaseSeat = null
     if (!source.rose) this.motion.posture = null
-    this.motion.attach(vrm)
+    this.motion.attach(vrm, source.key)
     if (this.motion.posture) {
       this.releaseSeat = seatPreview(vrm, this.scene)
       this.resetSeatSprings(vrm)
