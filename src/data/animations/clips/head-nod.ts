@@ -1,28 +1,7 @@
-// TEMPLATE — not animated yet. Reserved for Astra.
-// Fill in `tracks` with keyframes (see docs/animation.md), then change status to 'ready'.
-import type { KeyframeAnimation } from '../../../engine/animation/types.ts'
+import { gesture, keys } from '../acting.ts'
 
-const clip: KeyframeAnimation = {
-  id: 'head.nod',
-  name: 'Nod',
-  description: 'Small agreeing nod.',
-  category: 'Head',
-  duration: 1.2,
-  source: 'keyframes',
-  loop: false,
-  speed: 1,
-  tags: ['agree', 'head'],
-  status: 'template',
-  bones: ['neck', 'head'],
-  space: 'offset',
-  interpolation: 'smooth',
-  tracks: {
-    // Example shape (degrees, offsets from the relaxed pose):
-    // head: [
-    //   { t: 0, rot: [0, 0, 0] },
-    //   { t: 0.5, rot: [12, 0, 0] },
-    //   { t: 1.2, rot: [0, 0, 0] },
-    // ],
-  },
-}
-export default clip
+export default gesture('head.nod', 'Nod', 'Head', 'A quick acknowledgment and a smaller follow-through.', 1.42,
+  ['agree', 'listening', 'yes'], {
+    neck: keys([0,-2,0,0], [.16,-3,0,0], [.4,3,0,0], [.68,-2,0,0], [.89,.4,0,0], [1.32,-2,0,0]),
+    head: keys([0,0,0,0], [.18,-2,0,.4], [.43,10,0,.9], [.71,-1,0,.7], [.93,4.3,0,.6], [1.38,0,0,0]),
+  }, false, .16)

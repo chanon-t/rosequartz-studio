@@ -17,6 +17,8 @@ export function AnimationPanel(p: {
   loop: boolean
   speed: number
   busy: boolean
+  seated: boolean
+  onSeated?: (on: boolean) => void
   onPlayPause(): void
   onStop(): void
   onReplay(): void
@@ -49,6 +51,14 @@ export function AnimationPanel(p: {
         <h2>Animation library</h2>
         <span className="muted">{p.entries.length + ' animations'}</span>
       </div>
+      {p.onSeated && (
+        <label className="toggle" id="seatedControl">
+          <span>Sitting Idle</span>
+          <input id="animSeated" type="checkbox" checked={p.seated} disabled={p.busy}
+            onChange={(e) => p.onSeated?.(e.target.checked)} />
+          <i></i>
+        </label>
+      )}
       <label className="search">
         <i>
           <Icon name="search" />
@@ -88,7 +98,7 @@ export function AnimationPanel(p: {
       </div>
       {sel ? (
         <p id="animInfo" className="helpText">
-          {sel.meta.description}
+          <strong>{sel.meta.name}</strong> · {sel.meta.description}
         </p>
       ) : null}
       <div className="fileActions" id="transport">

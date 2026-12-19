@@ -23,7 +23,14 @@ const HEAD_CHAIN: BoneName[] = ['hips', 'spine', 'chest', 'upperChest', 'neck', 
 const euler = new T.Euler()
 const offset = new T.Quaternion()
 
+export interface RestPosture {
+  rotations: ReadonlyMap<BoneName, T.Quaternion>
+  drop: number
+  influence(bone: BoneName): number
+}
+
 export class MotionController {
+  posture: RestPosture | null = null
   readonly frame = new MotionFrame()
   readonly layers: MotionLayer[] = []
   idle: IdleMotion | null = null
@@ -68,13 +75,13 @@ export class MotionController {
   get isEnabled(): boolean { return this.enabled }
   get isPaused(): boolean { return this.paused }
   /** Idle enabled or an animation active: the viewer runs the continuous pipeline. */
-  get running(): boolean { return !!this.vrm && (this.idleActive || this.player.active) }
+  get running(): boolean { return !!this.vrm && (this.idleActive || this.player.active || !!this.posture) }
   private get idleActive(): boolean { return this.enabled && this.layers.length > 0 }
 
   setEnabled(on: boolean): void {
     if (on === this.enabled) return
     this.enabled = on
-    if (!on && !this.player.active) this.restorePose()
+    if (!on && !this.running) this.restorePose()
   }
 
   setPaused(on: boolean): void { this.paused = on }
@@ -83,7 +90,7 @@ export class MotionController {
   reset(): void {
     for (const l of this.layers) l.reset(l === this.idle && this.idle ? this.idle.config.seed : 0)
     this.frame.clear()
-    if (this.player.active) this.applyPose()
+    if (this.running) this.applyPose()
     else this.restorePose()
   }
 
@@ -123,7 +130,7 @@ export class MotionController {
       const v = this.frame.bones.get(b)
       if (v && this.ref.has(b)) {
         // Bones driven by an animation are not compensated (the eyes ride with the gesture).
-        const k = 1 - this.player.weightFor(b)
+        const k = (1 - this.player.weightFor(b)) * (this.posture?.influence(b) ?? 1)
         pitch += v[0] * k
         yaw += v[1] * k
       }
@@ -132,7 +139,7 @@ export class MotionController {
   }
 
   /**
-   * 1. bone = reference × idle offset (missing optional bones are skipped);
+   * 1. bone = selected posture × idle offset (missing optional bones are skipped);
    * 2. bones owned by the active animation are then overwritten (faded by its weight).
    * Each bone is written once per frame from the reference, so nothing accumulates.
    */
@@ -140,13 +147,17 @@ export class MotionController {
     const anim = this.player.active
     for (const [name, r] of this.ref) {
       const v = this.frame.bones.get(name)
-      if (v) {
-        euler.set(v[0], v[1], v[2])
-        r.node.quaternion.copy(r.q).multiply(offset.setFromEuler(euler))
-      } else r.node.quaternion.copy(r.q)
+      const base = this.posture?.rotations.get(name) ?? r.q
+      const gain = this.posture?.influence(name) ?? 1
+      r.node.quaternion.copy(base)
+      if (v && gain) {
+        euler.set(v[0] * gain, v[1] * gain, v[2] * gain)
+        r.node.quaternion.multiply(offset.setFromEuler(euler))
+      }
       r.node.position.copy(r.p)
+      if (name === 'hips' && this.posture) r.node.position.y -= this.posture.drop
       if (anim) {
-        this.player.writeRotation(name, r.q, r.node)
+        this.player.writeRotation(name, base, r.node)
         if (name === 'hips') this.player.writeHips(r.p, r.node)
       }
     }

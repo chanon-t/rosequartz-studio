@@ -84,4 +84,7 @@ dialog::backdrop{background:#1e153250;backdrop-filter:blur(3px)}dialog h2{font-s
 @media(max-width:760px) and (orientation:portrait){.card .thumb{height:clamp(72px,10.5vh,110px)}}
 .viewHost{position:absolute;inset:0}
 #idleProfile{margin-top:16px;font-size:15px}#motion .fileActions{margin-top:18px}#motionInfo{margin-top:15px}
-nav{gap:0}#animList{margin-top:10px}#animList .apply{padding:4px 0}.animName{display:flex;flex-direction:column;gap:3px;text-align:left}.animMeta{font-size:12px;font-weight:400;color:var(--muted)}#animInfo{margin-top:12px}#animation .fileActions{margin-top:16px}#animHelp{margin-top:15px}
+nav{gap:0;padding-inline:min(var(--pad),12px)}nav button{font-size:13px;padding:0 2px}
+@media(max-width:370px),(max-height:570px) and (orientation:landscape){nav button{font-size:12px}nav button svg{display:none}}
+#animList .item{padding:6px 0}#animList .apply[aria-pressed=true]{background:var(--pale);border-radius:8px}#animList .animName{padding-inline:7px}#animInfo strong{color:var(--ink)}
+#seatedControl{margin:8px 0 12px}#animList{margin-top:10px;max-height:clamp(146px,23vh,265px);overflow:auto;padding-right:6px}#animList .apply{padding:4px 0}.animName{display:flex;flex-direction:column;gap:3px;text-align:left}.animMeta{font-size:12px;font-weight:400;color:var(--muted)}#animInfo{margin-top:12px}#animation .fileActions{margin-top:16px}#animHelp{margin-top:15px}

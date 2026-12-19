@@ -93,7 +93,7 @@ clothing.
 Architecture, the frame pipeline, gaze priority and a tuning guide for Astra are in
 [docs/motion.md](docs/motion.md).
 
-## Animation Lab (Phase 3.2)
+## Animation Lab
 
 The **Animation** tab plays skeletal animations on the current outfit.
 
@@ -105,9 +105,15 @@ The **Animation** tab plays skeletal animations on the current outfit.
 - Two sources: VRMA files, and keyframe or procedural clips written in code
   (`src/data/animations/clips/`). Permanent VRMA files go in `src/assets/animations/` and are
   committed to Git.
-- Wave, Nod, Shake Head, Talking Gesture and Thinking are **templates** (listed as "Template ·
-  not animated yet", not playable) waiting for Astra. Two **Diagnostic** clips only show that
-  the engine works.
+- **Sitting Idle** in the Animation tab seats Airina, selects Bust and turns on Living Idle.
+  Choose **Wave → Play** to greet the camera or **Talking Gesture** for a looping conversation.
+  **Nod**, **Shake Head**, **Thinking**, **Thank You**, **Laugh** and **Surprised** are one-shots.
+  The two Diagnostic clips remain available for engine checks.
+- **Stop** and **Reset pose** keep the seat. Switch Sitting Idle off to stand up again.
+  A clip that animates the hips or legs switches back to standing. Sitting is available on
+  Sweet Poison, Maid and Original. It is off on a fresh page load.
+- Choose an expression separately (try Happy with Laugh). Talking Gesture moves the upper
+  body only. Speech audio and automatic lip sync are outside this preview.
 - Ownership: Living Idle owns the body when no animation plays. An animation takes over the
   bones it uses (with a short fade), idle keeps the rest, and idle takes over again when the
   animation ends. Facial expressions, blinking, gaze and vowels are independent.

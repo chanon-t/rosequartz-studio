@@ -19,6 +19,8 @@ import {
   type Gaze,
   type Weights,
 } from './expressions.ts'
+import { seatPreview } from './motion/seatPreview.ts'
+import { SITTING } from '../data/motions/seated.ts'
 import { MotionController } from './motion/MotionController.ts'
 import type { PlayOptions } from './animation/AnimationPlayer.ts'
 import type { AnimationState, ClipData } from './animation/types.ts'
@@ -98,6 +100,7 @@ export class Viewer {
   rose = false
   names: string[] = []
 
+  private releaseSeat: (() => void) | null = null
   private ambient = new T.AmbientLight(0xfffaff, 1.14)
   private light = new T.DirectionalLight(0xfffbff, 2.14)
   private h = ROSE_HEIGHT
@@ -207,7 +210,11 @@ export class Viewer {
   }
 
   private view() {
-    return viewFor(this.frame, window.innerWidth, this.canvas.clientHeight)
+    const view = viewFor(this.frame, window.innerWidth, this.canvas.clientHeight)
+    if (!this.motion.posture) return view
+    if (this.frame === 'body') return [0.375, view[1] * .81, .51] as const
+    if (this.frame === 'bust') return [.785, .56, .56] as const
+    return view
   }
   private height(aspect: number) {
     return framedHeight(this.view(), aspect, this.h)
@@ -224,8 +231,11 @@ export class Viewer {
     k.maxDistance = this.h * 5.2
     if (resize) c.position.sub(k.target).multiplyScalar(this.height(c.aspect) / this.height(last)).add(k.target)
     else {
-      k.target.set(0, this.h * a[0], this.frame === 'body' ? 0 : 0.022 * this.h)
+      const sitting = this.motion.posture
+      const drop = this.frame === 'body' ? 0 : sitting?.drop ?? 0
+      k.target.set(0, this.h * a[0] - drop, this.frame === 'body' ? (sitting ? .11 : 0) : 0.022 * this.h)
       c.position.copy(k.target).add(new V(0, 0, (this.height(c.aspect) * 0.5) / Math.tan(T.MathUtils.degToRad(c.fov / 2))))
+      if (sitting && this.frame !== 'face') c.position.y += .22
       c.lookAt(k.target)
     }
     k.update()
@@ -269,7 +279,14 @@ export class Viewer {
     }
     vrm.update(0)
     // Reference pose for procedural motion: the relaxed pose above.
+    this.releaseSeat?.()
+    this.releaseSeat = null
+    if (!source.rose) this.motion.posture = null
     this.motion.attach(vrm)
+    if (this.motion.posture) {
+      this.releaseSeat = seatPreview(vrm, this.scene)
+      this.resetSeatSprings(vrm)
+    }
     const meshes: MorphMesh[] = []
     const names = new Set<string>()
     vrm.scene.traverse((o) => {
@@ -483,6 +500,27 @@ export class Viewer {
     this.dirty = true
   }
 
+  private resetSeatSprings(vrm: VRM): void {
+    vrm.humanoid.update()
+    vrm.scene.updateMatrixWorld(true)
+    vrm.springBoneManager?.reset()
+    if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
+  }
+
+  setSeated(on: boolean): void {
+    const vrm = this.vrm
+    if (!vrm || !this.rose || on === !!this.motion.posture) return
+    this.releaseSeat?.()
+    if (on && this.motion.player.needsStanding) this.motion.player.stop(false)
+    this.releaseSeat = on ? seatPreview(vrm, this.scene) : null
+    this.motion.posture = on ? SITTING : null
+    this.motion.update(0, 'locked')
+    if (!this.motion.running) this.motion.restorePose()
+    this.resetSeatSprings(vrm)
+    this.lastNow = 0
+    this.reframe()
+  }
+
   // ----- Skeletal animation (clips come from src/data/animations or VRMA imports) -----
 
   playAnimation(id: string, clip: ClipData, options?: PlayOptions): void {
@@ -588,7 +626,10 @@ export class Viewer {
     rc.lookAt(0, this.h * 0.875, 0)
     // Thumbnails use the reference pose and never step physics or motion time.
     const live = this.motion.running
-    if (live) this.motion.restorePose()
+    if (live) {
+      this.motion.restorePose()
+      if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
+    }
     this.apply(m, g, 0, opening)
     const r = this.renderer, ratio = r.getPixelRatio(), a = 224 / ratio
     r.setScissor(0, 0, a, a)
@@ -622,6 +663,8 @@ export class Viewer {
     this.controls.removeEventListener('start', this.onStart)
     this.controls.removeEventListener('end', this.onEnd)
     this.controls.dispose()
+    this.releaseSeat?.()
+    this.releaseSeat = null
     if (this.vrm) {
       this.scene.remove(this.vrm.scene)
       VRMUtils.deepDispose(this.vrm.scene)

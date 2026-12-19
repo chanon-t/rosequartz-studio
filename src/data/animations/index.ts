@@ -107,7 +107,14 @@ function build(): LibraryEntry[] {
     if (e.error) console.warn(`[animations] ${e.meta.id || '?'}: ${e.error}`)
   }
   const order: Record<string, number> = { ready: 0, diagnostic: 1, template: 2 }
-  return entries.sort((a, b) => (order[a.meta.status] ?? 3) - (order[b.meta.status] ?? 3) || a.meta.name.localeCompare(b.meta.name))
+  const featured = ['gesture.wave', 'talking.gesture', 'head.nod']
+  const rank = (id: string) => {
+    const index = featured.indexOf(id)
+    return index < 0 ? featured.length : index
+  }
+  return entries.sort((a, b) =>
+    (order[a.meta.status] ?? 3) - (order[b.meta.status] ?? 3) ||
+    rank(a.meta.id) - rank(b.meta.id) || a.meta.name.localeCompare(b.meta.name))
 }
 
 export const BUILT_IN_ANIMATIONS: readonly LibraryEntry[] = build()

@@ -25,6 +25,11 @@ export interface PlayOptions {
 const target = new T.Quaternion()
 const targetPos = new T.Vector3()
 
+/** Full-body clips need the standing reference and the original garment rig. */
+export function needsStanding(clip: ClipData): boolean {
+  return clip.hasHips || clip.bones.some((b) => b === 'hips' || /Leg|Foot|Toes/.test(b))
+}
+
 export class AnimationPlayer {
   private clip: ClipData | null = null
   private id: string | null = null
@@ -56,6 +61,7 @@ export class AnimationPlayer {
   }
 
   get active(): boolean { return !!this.clip }
+  get needsStanding(): boolean { return !!this.clip && needsStanding(this.clip) }
 
   play(id: string, clip: ClipData, o: PlayOptions = {}): void {
     const continuing = this.clip !== null

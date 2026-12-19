@@ -26,6 +26,7 @@ import { MotionPanel, type IdleState } from './MotionPanel.tsx'
 import { AnimationPanel } from './AnimationPanel.tsx'
 import { BUILT_IN_ANIMATIONS, forget, type LibraryEntry } from '../data/animations/index.ts'
 import { deleteImported, importVrma, listImported, loadPrefs, savePrefs } from '../data/animations/imported.ts'
+import { needsStanding } from '../engine/animation/AnimationPlayer.ts'
 import { IDLE_STATE, type AnimationState } from '../engine/animation/types.ts'
 import { Icon } from './Icon.tsx'
 import { labReducer, initialLab, viewerTarget, type LabAction, type LabState } from './labState.ts'
@@ -91,6 +92,8 @@ export function Playground() {
   // Living Idle: OFF by default (approved static baseline); tuning persists in this browser.
   const [idle, setIdle] = useState<IdleState>(() => ({ enabled: false, paused: false, ...loadIdle() }))
 
+  const [seated, setSeated] = useState(false)
+  const beforeSeat = useRef<Pick<IdleState, 'enabled' | 'paused'> | null>(null)
   const [frame, setFrameState] = useState<Frame>('face')
   const [light, setLightState] = useState<LightSettings>({ ...DEFAULT_LIGHT })
   const [popover, setPopover] = useState<'wardrobe' | 'scene' | null>(null)
@@ -249,6 +252,24 @@ export function Playground() {
   const [imported, setImported] = useState<LibraryEntry[]>([])
   const [animPrefs, setAnimPrefs] = useState(loadPrefs)
   const [animBusy, setAnimBusy] = useState(false)
+  const changeSeat = (on: boolean) => {
+    if (on) {
+      beforeSeat.current = { enabled: idle.enabled, paused: idle.paused }
+      setIdle((s) => ({ ...s, enabled: true, paused: false }))
+      chooseFrame('bust')
+    } else {
+      const previous = beforeSeat.current
+      beforeSeat.current = null
+      if (previous) setIdle((s) => ({ ...s, ...previous }))
+    }
+    viewerRef.current?.setSeated(on)
+    setSeated(on)
+  }
+  useEffect(() => {
+    if (seated && !rose) changeSeat(false)
+    else if (seated) viewer?.setSeated(true)
+  }, [seated, rose, viewer, modelRev])
+
   const animEntries = [...BUILT_IN_ANIMATIONS, ...imported]
   const animSel = animEntries.find((e) => e.meta.id === animPrefs.selected) ?? animEntries.find((e) => e.playable) ?? null
   const animItem = (e: LibraryEntry | null) => (e ? (animPrefs.items[e.meta.id] ?? { loop: e.meta.loop, speed: e.meta.speed }) : { loop: false, speed: 1 })
@@ -268,12 +289,20 @@ export function Playground() {
     if (!animSel) return
     setAnimPrefs((p) => ({ ...p, items: { ...p.items, [animSel.meta.id]: { ...animOpts, ...patch } } }))
   }
+  const loadClip = async (entry: LibraryEntry) => {
+    const clip = await entry.load()
+    if (seated && needsStanding(clip)) {
+      changeSeat(false)
+      notify('Switched to standing for lower-body motion.')
+    }
+    return clip
+  }
   const playEntry = async (e: LibraryEntry, opts: { at?: number; paused?: boolean } = {}) => {
     const v = viewerRef.current
     if (!v || !e.playable) return
     setAnimBusy(true)
     try {
-      const clip = await e.load()
+      const clip = await loadClip(e)
       const o = animItem(e)
       viewerRef.current?.playAnimation(e.meta.id, clip, { loop: o.loop, speed: o.speed, fade: e.meta.fade, ...opts })
     } catch (err) {
@@ -306,7 +335,7 @@ export function Playground() {
         `Imported ${entry.meta.name} · ${info.bones} bones, ${info.duration.toFixed(2)} s` +
           (stored ? '' : ' · not saved (browser storage unavailable)'),
       )
-      const clip = await entry.load()
+      const clip = await loadClip(entry)
       viewerRef.current?.playAnimation(entry.meta.id, clip, { loop: false, speed: 1, fade: entry.meta.fade })
     } catch (err) {
       notify('Could not import VRMA. ' + (err instanceof Error ? err.message : String(err)))
@@ -676,8 +705,14 @@ export function Playground() {
               idle={idle}
               auto={auto}
               canBlink={!!info && isValidKey(keyFor('blink', rose), info)}
-              setEnabled={(on) => setIdle((s) => ({ ...s, enabled: on, paused: on ? s.paused : false }))}
-              setPaused={(on) => setIdle((s) => ({ ...s, paused: on }))}
+              setEnabled={(on) => {
+                beforeSeat.current = null
+                setIdle((s) => ({ ...s, enabled: on, paused: on ? s.paused : false }))
+              }}
+              setPaused={(on) => {
+                beforeSeat.current = null
+                setIdle((s) => ({ ...s, paused: on }))
+              }}
               reset={() => viewerRef.current?.resetIdle()}
               setProfile={(id: IdleProfileId) => setIdle((s) => ({ ...s, profile: id, config: cloneIdle(IDLE_PROFILES[id].config) }))}
               edit={editIdle}
@@ -687,6 +722,8 @@ export function Playground() {
             />
             <AnimationPanel
               hidden={panel !== 'animation'}
+              seated={seated}
+              onSeated={rose ? changeSeat : undefined}
               entries={animEntries}
               selected={animSel}
               select={(id) => setAnimPrefs((p) => ({ ...p, selected: id }))}

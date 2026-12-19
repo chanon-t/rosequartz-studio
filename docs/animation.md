@@ -1,4 +1,4 @@
-# Animation authoring guide (Phase 3.2)
+# Animation authoring guide
 
 This guide is for whoever creates and refines RoseQuartz animations (Astra). You can add
 animations without touching `Viewer.ts`, the engine or any React component. The engine plays
@@ -24,8 +24,8 @@ files.
 
 ### Keyframes (most gestures)
 
-Copy a template from `src/data/animations/clips/` (for example `gesture-wave.ts`), fill in
-`tracks`, and change `status` from `'template'` to `'ready'`.
+See `gesture-wave.ts` for a complete gesture. Copy it under a new filename, use a new
+stable ID, and tune the poses and times. The example below illustrates the raw schema.
 
 ```ts
 import type { KeyframeAnimation } from '../../../engine/animation/types.ts'
@@ -137,14 +137,37 @@ Original without changes.
   hips motion is scaled by the model's hips height relative to the animation's rest hips
   height.
 
+### Airina's seated gestures
+
+The shared [acting helpers](../src/data/animations/acting.ts) convert arm directions and
+finger shapes to ordinary normalized keyframes once, when the library loads. Author the
+right arm in chest coordinates with +Y up, +Z toward the camera and +X to the viewer's
+right. The left arm mirrors these directions. Each beat sets shoulder-to-elbow, elbow-to-wrist
+and wrist-to-fingertip directions plus the palm normal and a finger shape. Use `lap` at
+the ends of a clip and `lift` as a waypoint. For a loop, match the first and last poses.
+Keep the head, finger, hand and torso beats slightly staggered.
+
+The [seated pose](../src/data/motions/seated.ts) is a persistent base beneath the clip
+player. Hips and legs stay planted. Breathing, gaze and head motion continue, with less
+idle movement on the arms. The Animation tab temporarily enables Living Idle and switches
+to Bust. Leaving the seat restores the previous idle switches unless the user changed them
+in Motion. Loading a local VRM or playing an animation with hip or leg tracks leaves the seat.
+Enabling the seat stops an incompatible clip. The switch is session-only.
+
+The stool and [lap drape](../src/engine/motion/seatPreview.ts) are viewer-only. For the three
+bundled outfits we clone the affected garment geometry, shape the lower panels over the
+thighs and bind those vertices to the pelvis. Leaving the seat restores the original
+geometry and disposes the preview objects. This fit assumes the bundled rig, fixed knees
+and a front-facing live camera. There is no general cloth simulation or hand IK.
+Check the cuffs, apron and hands when tuning large movements or changing the outfits.
+
 ## 4. Previewing
 
 1. `npm run dev` and open the **Animation** tab.
 2. Select the animation. Use **Play / Pause**, **Stop**, **Replay**, the **Loop** toggle, the
    **Playback speed** slider and the **Timeline** scrubber. Dragging the timeline while nothing
    plays starts a paused preview at that time, which is handy for checking a single key.
-3. **Reset pose** stops everything immediately and returns to the reference pose (idle
-   continues if it's on).
+3. **Reset pose** stops playback and resets idle in the selected sitting or standing pose.
 4. Use the Face, Bust and Full body camera buttons and orbit to check from several angles. Arm
    and hand work is easiest to judge in Full body.
 5. Edits to a clip file hot-reload. Press **Replay** to see the new version.
@@ -156,8 +179,7 @@ works. Delete or ignore them once there are real animations.
 
 A simple ownership model, applied once per frame in `MotionController`:
 
-1. The reference pose is restored and Living Idle (if it's on) writes its offsets for all
-   bones.
+1. The selected sitting or standing pose is restored and Living Idle adds its offsets if enabled.
 2. The active animation then **overwrites the bones it owns** (`tracks` keys, `bones` for
    procedural clips, or the tracks present in a VRMA). It blends from the idle pose with a
    fade weight (default 0.25 s in and out).
@@ -171,7 +193,7 @@ A simple ownership model, applied once per frame in `MotionController`:
 6. Starting another animation **cuts over** to it; there are no crossfades yet (Phase 3.3).
 7. Spring bones (hair, skirt) are simulated while idle or an animation is active. The
    **Spring bone physics** switch in the Motion tab applies to both.
-8. With idle off and no animation playing, the viewer goes back to the original static
+8. With Sitting Idle and Living Idle off and no animation playing, the viewer goes back to the original static
    Expression Lab path.
 
 To affect fewer bones, own fewer bones. Keep `bones` and `tracks` to what the gesture really
