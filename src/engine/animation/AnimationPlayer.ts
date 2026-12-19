@@ -1,6 +1,6 @@
 // Plays one skeletal clip at a time on top of the idle pose.
 // Ownership (Phase 3.2, no blending engine yet):
-//   - bones the clip lists are taken over by the clip;
+//   - a clip can yield its listed bones back to the base pose with rotationWeight;
 //   - other bones keep Living Idle (or the reference pose when idle is off);
 //   - a short fade (default 0.25 s) moves owned bones from the idle pose to the clip
 //     and back, so control changes hands without a pop.
@@ -165,7 +165,9 @@ export class AnimationPlayer {
 
   /** 0–1 control the clip has over a bone this frame. */
   weightFor(bone: BoneName): number {
-    return this.owned.has(bone) ? this.weight : 0
+    if (!this.owned.has(bone)) return 0
+    const weight = this.clip?.rotationWeight
+    return weight ? this.weight * T.MathUtils.clamp(weight(bone, this.time), 0, 1) : this.weight
   }
 
   /** Blend an owned bone from its idle pose (`node` as posed) towards the clip pose. */

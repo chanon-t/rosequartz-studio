@@ -48,7 +48,13 @@ export interface Keyframe {
   ease?: Easing
 }
 
+/** Optional contribution relative to the current posture, evaluated at clip time. */
+type RotationWeight = (bone: BoneName, time: number) => number
+
 export interface KeyframeAnimation extends AnimationMeta {
+  /** Keep angular velocity continuous between keys. Explicit ease overrides use the standard sampler. */
+  rotationSpline?: boolean
+  rotationWeight?: RotationWeight
   source: 'keyframes'
   /**
    * 'offset' (default): rotations are relative to the character's relaxed reference pose
@@ -89,6 +95,7 @@ export interface PoseSample {
 
 /** Model-independent playable clip. Bound to a VRM by the AnimationPlayer. */
 export interface ClipData {
+  rotationWeight?: RotationWeight
   duration: number
   space: 'offset' | 'absolute'
   /** Bones written by the clip (ownership while it plays). */

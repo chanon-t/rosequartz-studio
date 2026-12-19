@@ -32,7 +32,27 @@ export function validateKeyframes(def: KeyframeAnimation): string[] {
   return errors
 }
 
-interface RotTrack { times: number[]; quats: T.Quaternion[]; eases: Easing[] }
+interface RotTrack {
+  times: number[]
+  quats: T.Quaternion[]
+  eases: Easing[]
+  spline?: T.CubicInterpolant
+}
+
+// q and -q are the same orientation. Put adjacent samples in the same
+// hemisphere before interpolating their components, then normalize on read.
+function rotationSpline(times: number[], quats: T.Quaternion[]) {
+  const values = new Float64Array(4 * quats.length)
+  const prev = new T.Quaternion()
+  for (const [i, q] of quats.entries()) {
+    if (i && prev.dot(q) < 0) prev.set(-q.x, -q.y, -q.z, -q.w)
+    else prev.copy(q)
+    prev.toArray(values, i * 4)
+  }
+  const curve = new T.CubicInterpolant(Float64Array.from(times), values, 4)
+  curve.settings = { endingStart: T.ZeroSlopeEnding, endingEnd: T.ZeroSlopeEnding }
+  return curve
+}
 interface PosTrack { times: number[]; values: T.Vector3[]; eases: Easing[] }
 
 function segment(times: number[], t: number): [number, number] {
@@ -56,12 +76,15 @@ export function keyframeClip(def: KeyframeAnimation): ClipData {
   let hips: PosTrack | null = null
   for (const [bone, keys] of Object.entries(def.tracks) as [BoneName, Keyframe[]][]) {
     const r = keys.filter((k) => k.rot)
-    if (r.length)
+    if (r.length) {
+      const times = r.map((k) => k.t)
+      const quats = r.map((k) => new T.Quaternion().setFromEuler(euler.set(k.rot![0] * DEG, k.rot![1] * DEG, k.rot![2] * DEG)))
+      const smooth = def.rotationSpline && r.length > 2 && r.every((k,i) => !k.ease && (!i || k.t > times[i - 1]!))
       rot.set(bone, {
-        times: r.map((k) => k.t),
-        quats: r.map((k) => new T.Quaternion().setFromEuler(euler.set(k.rot![0] * DEG, k.rot![1] * DEG, k.rot![2] * DEG))),
-        eases: r.map((k) => k.ease ?? fallback),
+        times, quats, eases: r.map((k) => k.ease ?? fallback),
+        spline: smooth ? rotationSpline(times, quats) : undefined,
       })
+    }
     const p = keys.filter((k) => k.pos)
     if (bone === 'hips' && p.length)
       hips = { times: p.map((k) => k.t), values: p.map((k) => new T.Vector3(...k.pos!)), eases: p.map((k) => k.ease ?? fallback) }
@@ -70,12 +93,17 @@ export function keyframeClip(def: KeyframeAnimation): ClipData {
   if (hips && !bones.includes('hips')) bones.push('hips')
   return {
     duration: def.duration,
+    rotationWeight: def.rotationWeight,
     space: def.space ?? 'offset',
     bones,
     hasHips: !!hips,
     sample(t, out) {
       for (const [bone, tr] of rot) {
         const q = out.rotations.get(bone)!
+        if (tr.spline) {
+          q.fromArray(tr.spline.evaluate(t)).normalize()
+          continue
+        }
         const [i, u] = segment(tr.times, t)
         q.copy(tr.quats[i]!)
         if (u > 0) q.slerp(tr.quats[i + 1]!, ease(u, tr.eases[i + 1]!))

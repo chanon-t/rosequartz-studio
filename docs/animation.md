@@ -147,6 +147,15 @@ and wrist-to-fingertip directions plus the palm normal and a finger shape. Use `
 the ends of a clip and `lift` as a waypoint. For a loop, match the first and last poses.
 Keep the head, finger, hand and torso beats slightly staggered.
 
+For a hand that should come to rest between phrases, see [Talking Gesture](../src/data/animations/clips/talking-gesture.ts)
+and [Wave](../src/data/animations/clips/gesture-wave.ts). Wrap the clip in
+[`phraseArms`](../src/data/animations/phrasing.ts) and give each arm its own ordered,
+non-overlapping phrases. Each phrase has a list of beats in clip seconds and a `rise`
+and `fall` duration in seconds. Leave room for both ramps and at least 0.12 s between
+beats for the fingers to follow. The arm blends back to the current standing or seated
+pose outside each phrase. This helper opts into continuous rotation curves for the
+whole clip. Other clips retain their original easing.
+
 The [seated pose](../src/data/motions/seated.ts) is a persistent base beneath the clip
 player. Hips and legs stay planted. Breathing, gaze and head motion continue, with less
 idle movement on the arms. The Animation tab temporarily enables Living Idle and switches

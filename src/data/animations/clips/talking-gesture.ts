@@ -1,35 +1,65 @@
-import { arm, gesture, keys, lap, lift, type Arm } from '../acting.ts'
+import { gesture, keys, lap, type Arm } from '../acting.ts'
+import { phraseArms } from '../phrasing.ts'
 
-const explain: Arm = {
-  upper: [-.45, -.87, .2], fore: [-.1, .39, .91],
-  fingers: [-.37, .16, .91], palm: [.25, .97, -.05], shape: 'offer',
+// Right-hand poses in chest space. The palm rolls out as the elbow opens.
+// Keep the four fingers close, with the ring and little finger trailing.
+const scoop: Arm = {
+  upper: [-.34, -.92, .17], fore: [.17, .16, .97],
+  fingers: [.34, -.02, .94], palm: [.88, -.38, -.27], shape: 'soft',
 }
-const inward: Arm = {
-  upper: [-.33, -.9, .27], fore: [.39, .69, .64],
-  fingers: [.73, .65, .1], palm: [.42, -.1, -.88], shape: 'soft',
+const gather: Arm = {
+  upper: [-.27, -.91, .31], fore: [.32, .56, .77],
+  fingers: [.67, .51, .54], palm: [.54, .21, -.87], shape: 'soft',
 }
-const aside: Arm = {
-  upper: [-.54, -.79, .23], fore: [-.04, .67, .77],
-  fingers: [.11, .69, .73], palm: [.82, .51, -.4], shape: 'offer',
+const offer: Arm = {
+  upper: [-.41, -.86, .27], fore: [-.045, .34, .94],
+  fingers: [-.43, .26, .86], palm: [.43, .88, -.09], shape: 'offer',
+}
+const tuck: Arm = {
+  upper: [-.36, -.93, .09], fore: [.39, .12, .91],
+  fingers: [.56, .04, .82], palm: [.68, -.51, -.57], shape: 'soft',
+}
+const accent: Arm = {
+  upper: [-.39, -.88, .24], fore: [.17, .65, .74],
+  fingers: [.46, .73, .49], palm: [.83, -.04, -.55], shape: 'near',
 }
 
-// One thought, a breath, then an answer. Hand beats deliberately miss the head
-// accents by a few frames. The seam is a rest, not a jump back to the first beat.
-export default gesture('talking.gesture', 'Talking Gesture', 'Talking', 'Alternating open hands with a pause between phrases. Loops by default.', 8.4,
+const clip = gesture('talking.gesture', 'Talking Gesture', 'Talking',
+  'Three conversational beats with quiet rests between them. Loops by default.', 8.4,
   ['chat', 'explain', 'hands', 'speech'], {
-    ...arm('right', [
-      [0, lap], [.53, lift], [1.09, inward], [1.72, explain],
-      [2.12, { ...explain, fore: [-.08, .23, .96] }], [2.49, { ...explain, fore: [.11, .49, .86] }],
-      [3.1, lift], [3.75, lap], [5.12, lap], [5.78, lift], [6.46, aside],
-      [7.08, { ...lift, fore: [.21, .32, .9], shape: 'offer' }], [7.96, lap], [8.4, lap],
-    ]),
-    ...arm('left', [
-      [0, lap], [3.34, lap], [3.97, lift], [4.52, aside],
-      [5.1, { ...aside, fore: [.17, .48, .88], fingers: [.42, .35, .84] }],
-      [5.76, inward], [6.58, { ...explain, fore: [.12, .38, .92] }],
-      [7.36, lift], [8.28, lap], [8.4, lap],
-    ]),
-    chest: keys([0,-1,0,0], [1.32,.3,4,1], [2.46,1,2,.3], [3.76,-1,0,0], [4.54,.6,-4,-1], [6.22,1.2,-1.5,0], [7.52,-.2,.3,0], [8.4,-1,0,0]),
-    head: keys([0,0,0,0], [.83,-2,-2,-3], [1.63,3,-4,-1.5], [2.14,-1,-2,0], [2.53,3,-2,1], [3.68,0,0,.4], [4.37,-2,3,3.5],
-      [5.22,3,4,2], [5.97,0,1,-1], [6.62,3,0,-2], [7.26,-1,0,-1], [8.4,0,0,0]),
-  }, true)
+    rightShoulder: keys([0,0,0,0], [.57,0,2,-1.4], [1.18,0,3,-.6], [2.57,0,0,0],
+      [4.36,0,0,0], [5.63,0,1.8,-.8], [6.24,0,2,-1.7], [7.72,0,0,0], [8.4,0,0,0]),
+    leftShoulder: keys([0,0,0,0], [2.65,0,0,0], [3.39,0,-2,1.4], [4.12,0,-1.6,.6], [5.15,0,0,0], [8.4,0,0,0]),
+    chest: keys([0,-1,0,0], [.96,.7,3,1], [1.74,.2,2,.3], [2.69,-1,0,0], [3.63,.7,-3.1,-.8],
+      [4.82,-.6,-.6,0], [5.54,-1,.5,0], [6.48,1,2.3,.7], [7.72,-.9,0,0], [8.4,-1,0,0]),
+    head: keys([0,0,0,0], [.68,-2,-1,-2.7], [1.16,2.6,-3,-1.5], [1.74,.1,-2,0], [2.16,2,-1,1],
+      [2.91,-.5,.6,1.1], [3.41,-2,2,3.1], [4.13,3,3,1.8], [4.84,.4,1,-.4], [5.62,-1,-1,-2],
+      [6.14,3,-2,-1.2], [6.53,1,-1.5,.5], [6.89,2.7,-1,1.1], [7.73,-.4,0,0], [8.4,0,0,0]),
+  }, true, .18)
+
+export default phraseArms(clip, {
+  right: [
+    // Draw in, unfurl the hand toward the listener, soften on the way down.
+    { rise: .53, fall: .65, beats: [
+      [.06, lap], [.4, scoop], [.8, gather],
+      [1.16, { ...offer, fore: [.21,.48,.85], fingers: [.21,.38,.91], palm: [.58,.68,-.52] }],
+      [1.57, offer], [1.88, { ...offer, fore: [-.07,.21,.98], fingers: [-.29,.18,.94], palm: [.76,.65,-.03], shape: 'soft' }],
+      [2.29, { ...scoop, fore: [.11,.11,.98] }], [2.76, lap],
+    ] },
+    // A short, quieter two-beat accent. No symmetrical two-hand hold.
+    { rise: .55, fall: .67, beats: [
+      [5.18, lap], [5.58, tuck], [5.99, { ...accent, fore: [.36,.52,.78] }],
+      [6.31, { ...scoop, fore: [.29,.3,.91], fingers: [.58,.27,.77], palm: [.8,.04,-.61] }],
+      [6.68, { ...offer, fore: [.04,.41,.91], fingers: [.15,.35,.92], palm: [.74,.57,-.36] }],
+      [7.11, { ...scoop, fore: [.09,.14,.98] }], [7.74, lap],
+    ] },
+  ],
+  left: [
+    { rise: .55, fall: .69, beats: [
+      [2.79, lap], [3.13, scoop], [3.53, accent],
+      [3.92, { ...accent, upper: [-.44,-.87,.23], fore: [.09,.48,.87], fingers: [.26,.59,.76], shape: 'offer' }],
+      [4.28, { ...gather, fore: [.31,.36,.88], fingers: [.61,.34,.72] }],
+      [4.63, tuck], [5.19, lap],
+    ] },
+  ],
+})
