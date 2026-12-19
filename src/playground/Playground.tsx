@@ -19,7 +19,10 @@ import { bundledSource, fileSource } from '../engine/assets.ts'
 import { keyFor, scaled, type ExpressionName, type Gaze, type Weights } from '../engine/expressions.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource } from '../engine/types.ts'
 import { StaleLoadError, Viewer } from '../engine/Viewer.ts'
+import { cloneIdle, exportIdleJson, IDLE_PROFILES, loadIdle, parseIdleJson, saveIdle, type IdleProfileId } from '../data/motions/idle.ts'
+import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
+import { MotionPanel, type IdleState } from './MotionPanel.tsx'
 import { Icon } from './Icon.tsx'
 import { labReducer, initialLab, viewerTarget, type LabAction, type LabState } from './labState.ts'
 import { Modal, type DialogSpec } from './Modal.tsx'
@@ -80,6 +83,9 @@ export function Playground() {
   const savedRef = useRef<SavedPreset[]>([])
   const storeKeyRef = useRef('')
   const [storeWarning, setStoreWarning] = useState(false)
+
+  // Living Idle: OFF by default (approved static baseline); tuning persists in this browser.
+  const [idle, setIdle] = useState<IdleState>(() => ({ enabled: false, paused: false, ...loadIdle() }))
 
   const [frame, setFrameState] = useState<Frame>('face')
   const [light, setLightState] = useState<LightSettings>({ ...DEFAULT_LIGHT })
@@ -220,6 +226,37 @@ export function Playground() {
     if (params.has('debug')) Object.assign(window, { __rosequartz: { viewer, Viewer } })
   }, [viewer, load])
 
+  // ----- Living Idle → viewer (config objects are replaced, never mutated) -----
+  useEffect(() => {
+    viewer?.configureIdle(idle.config)
+  }, [viewer, idle.config])
+  useEffect(() => {
+    viewer?.setIdleEnabled(idle.enabled)
+  }, [viewer, idle.enabled])
+  useEffect(() => {
+    viewer?.setIdlePaused(idle.paused)
+  }, [viewer, idle.paused])
+  useEffect(() => {
+    saveIdle({ profile: idle.profile, config: idle.config })
+  }, [idle.profile, idle.config])
+
+  const editIdle = (fn: (c: IdleConfig) => IdleConfig) => setIdle((s) => ({ ...s, profile: 'custom', config: fn(s.config) }))
+  const exportIdle = () =>
+    download(new Blob([exportIdleJson(idle.profile, idle.config)], { type: 'application/json' }), 'RoseQuartz-Idle-' + idle.profile + '.json')
+  const importIdle = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try {
+      if (f.size > MAX_IMPORT_BYTES) throw Error('Too large')
+      const { config } = parseIdleJson(await f.text())
+      setIdle((s) => ({ ...s, profile: 'custom', config }))
+      notify('Imported idle settings')
+    } catch {
+      notify('Choose a valid idle motion JSON file.')
+    }
+  }
+
   // ----- expression commands -----
   const choose = (id: string, weights: Weights, gaze: Gaze = [0, 0], intensity = 1, track = false, opening = 1) =>
     dispatch({ type: 'choose', id, weights, gaze, intensity, track, opening })
@@ -242,6 +279,14 @@ export function Playground() {
     v.invalidate()
     setComparing(on)
   }, [])
+  /** Automatic blinking: one shared setting for the Gaze panel and Motion Lab. */
+  const setAutoBoth = (on: boolean) => {
+    setAutoState(on)
+    if (viewerRef.current) {
+      viewerRef.current.auto = on
+      viewerRef.current.invalidate()
+    }
+  }
   const chooseFrame = (f: Frame) => {
     viewerRef.current?.setFrame(f)
     setFrameState(f)
@@ -475,7 +520,7 @@ export function Playground() {
             </button>
           </div>
           <nav id="tabs">
-            {(['presets', 'morphs', 'gaze', 'saved'] as const).map((p) => (
+            {(['presets', 'morphs', 'gaze', 'motion', 'saved'] as const).map((p) => (
               <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={() => showTab(p)}>
                 {p === 'saved' ? <Icon name="bookmark" /> : null}
                 {p[0]!.toUpperCase() + p.slice(1)}
@@ -532,13 +577,21 @@ export function Playground() {
               edit={edit}
               setGaze={setGaze}
               setTrack={(on) => dispatch({ type: 'track', on })}
-              setAuto={(on) => {
-                setAutoState(on)
-                if (viewerRef.current) {
-                  viewerRef.current.auto = on
-                  viewerRef.current.invalidate()
-                }
-              }}
+              setAuto={setAutoBoth}
+            />
+            <MotionPanel
+              hidden={panel !== 'motion'}
+              idle={idle}
+              auto={auto}
+              canBlink={!!info && isValidKey(keyFor('blink', rose), info)}
+              setEnabled={(on) => setIdle((s) => ({ ...s, enabled: on, paused: on ? s.paused : false }))}
+              setPaused={(on) => setIdle((s) => ({ ...s, paused: on }))}
+              reset={() => viewerRef.current?.resetIdle()}
+              setProfile={(id: IdleProfileId) => setIdle((s) => ({ ...s, profile: id, config: cloneIdle(IDLE_PROFILES[id].config) }))}
+              edit={editIdle}
+              setAuto={setAutoBoth}
+              onImport={importIdle}
+              onExport={exportIdle}
             />
             <SavedPanel
               hidden={panel !== 'saved'}

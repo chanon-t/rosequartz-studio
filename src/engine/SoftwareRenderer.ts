@@ -10,6 +10,8 @@ interface Tex {
   h: number
 }
 interface MeshData {
+  /** Pose version the world-space positions were computed for. */
+  version: number
   P: Float32Array
   N: Float32Array
   A: Float32Array
@@ -67,7 +69,7 @@ function positions(mesh: DrawableMesh): MeshData {
     point.applyMatrix4(mesh.matrixWorld).toArray(P, j)
     point.fromArray(N, j).applyMatrix3(rot).normalize().toArray(N, j)
   }
-  return { P, N, A: new Float32Array((P.length / 3) * 4) }
+  return { version: 0, P, N, A: new Float32Array((P.length / 3) * 4) }
 }
 
 function project(d: MeshData, view: T.Matrix4, light: T.Vector3, w: number, h: number, s: number) {
@@ -158,6 +160,12 @@ export class SoftwareRenderer implements RendererLike {
   moving = false
   /** Set while an expression transition runs: render at half resolution. */
   tween = false
+  /**
+   * Incremented by the viewer whenever bones move (procedural motion, physics).
+   * Cached world-space positions from an older pose are recomputed, so skinned or
+   * bone-attached meshes never render stale geometry. Static scenes keep the cache.
+   */
+  poseVersion = 0
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -211,8 +219,9 @@ export class SoftwareRenderer implements RendererLike {
       let data = current.get(key)
       if (!data) {
         data = this.cache.get(key)
-        if (!data || mesh.morphTargetInfluences) {
+        if (!data || mesh.morphTargetInfluences || data.version !== this.poseVersion) {
           data = positions(mesh)
+          data.version = this.poseVersion
           if (!mesh.morphTargetInfluences) this.cache.set(key, data)
         }
         current.set(key, data)

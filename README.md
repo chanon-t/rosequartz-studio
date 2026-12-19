@@ -74,6 +74,25 @@ file inside the browser tab. The button is hidden in `npm run dev`, because the 
 serves unbundled modules. The original HTML is only a reference and is never reused for the
 export.
 
+## Motion Lab: Living Idle (Phase 3.1)
+
+The **Motion** tab adds a procedural idle: breathing, weight shifts, head movement, shoulder,
+arm and finger motion, eye micro-saccades and glances, and VRM spring-bone physics for hair and
+clothing.
+
+- It is **off by default**, so the Expression Lab behaves exactly as before.
+- It provides On/Off, Pause/Resume, Reset, Motion speed, Overall intensity and per-category
+  intensities.
+- Toggles cover Automatic gaze, Automatic blinking and Spring bone physics.
+- There are three profiles (Calm, Friendly, Attentive), and settings can be exported or imported
+  as `rosequartz.idle-motion` JSON.
+- Settings persist under the `rosequartz.motion.v1` key in this browser.
+- Expressions, blinks, vowels, gaze controls and saved presets all work while it runs.
+- Outfit switches keep both the expression and the idle settings.
+
+Architecture, the frame pipeline, gaze priority and a tuning guide for Astra are in
+[docs/motion.md](docs/motion.md).
+
 ## Saved presets and data transfer
 
 Presets use the same browser-local keys as the reference: `rosequartz.lab.v1.rose` for the
@@ -92,9 +111,11 @@ src/engine/      framework-independent: no React imports
   expressions.ts     raw mapping, split, lids (mouth/eyelid blending), scaling, frame evaluation
   SoftwareRenderer.ts  CPU fallback when WebGL 2 is unavailable
   background.ts, camera.ts, assets.ts (bundled/offline/local byte sources), types.ts
+  motion/            MotionController, MotionLayer, IdleMotion (procedural idle), noise, types
 src/data/        characters (approved outfits), expression catalogue, preset storage/import/export
+  motions/idle.ts    Living Idle profiles and tuning values (Calm, Friendly, Attentive), JSON I/O
 src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
-                 panels (Presets, Morphs, Gaze, Saved), labState (pure reducer)
+                 panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab), labState
 src/offline/     GLB packer + portable HTML assembler (Node script and in-browser)
 scripts/         setup-assets, build-offline, e2e
 tests/           Vitest suites
@@ -114,8 +135,10 @@ public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
 - **Bundled versus third-party models.** RoseQuartz outfits drive the raw `Fcl_*` morphs with
   the reference lid and mouth rules and leave the VRM preset bindings unused, so nothing is
   applied twice. Local VRMs use VRM expressions (`@happy`, …) and their own framing height.
-- **Extension point.** Future motion or speech code can drive the same `Viewer` API: `target()`,
-  `apply()`, `vrm`, `setFrame()`. No placeholder features were added.
+- **Motion.** `viewer.motion` (a `MotionController`) applies motion layers relative to the
+  captured reference pose. React only sends commands: `configureIdle()`, `setIdleEnabled()`,
+  `setIdlePaused()` and `resetIdle()`. New layers implement `MotionLayer`. See
+  [docs/motion.md](docs/motion.md).
 
 Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer diagnostics), and
 `?renderer=cpu` forces the CPU fallback.

@@ -19,11 +19,17 @@ import {
   type Gaze,
   type Weights,
 } from './expressions.ts'
+import { MotionController } from './motion/MotionController.ts'
+import type { IdleConfig } from './motion/types.ts'
 import { SoftwareRenderer } from './SoftwareRenderer.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource, type RendererLike } from './types.ts'
 
 const V = T.Vector3
 const clamp = T.MathUtils.clamp
+/** Largest simulation step (s): avoids jumps after tab suspension or long frames. */
+const MAX_DT = 1 / 30
+const YAW_RANGE = (56 * Math.PI) / 180
+const PITCH_RANGE = (46 * Math.PI) / 180
 
 const metaTitle = (vrm: VRM): string => {
   const meta = vrm.meta as { name?: string; title?: string } | undefined
@@ -83,6 +89,9 @@ export class Viewer {
   /** Hold-to-compare: show neutral without changing the stored target. */
   comparing = false
 
+  /** Procedural motion (Living Idle). Off by default: the static pipeline is used. */
+  readonly motion = new MotionController()
+
   vrm: VRM | null = null
   rose = false
   names: string[] = []
@@ -104,6 +113,8 @@ export class Viewer {
   private disposed = false
   private loadToken = 0
   private observer: ResizeObserver
+  private lastNow = 0
+  private springsOn = true
   private readonly headPos = new V()
 
   constructor({ container, forceCpu = false }: ViewerOptions) {
@@ -251,6 +262,8 @@ export class Viewer {
       hum.getNormalizedBoneNode(`${side}LowerArm`)!.rotation.y = -sign * 0.095
     }
     vrm.update(0)
+    // Reference pose for procedural motion: the relaxed pose above.
+    this.motion.attach(vrm)
     const meshes: MorphMesh[] = []
     const names = new Set<string>()
     vrm.scene.traverse((o) => {
@@ -316,8 +329,22 @@ export class Viewer {
     return !!this.vrm?.expressionManager?.getExpression(name)
   }
 
-  /** Write weights, gaze and blink into the VRM for one frame. */
+  /**
+   * Write weights, gaze and blink into the VRM for one frame.
+   * Static pipeline: `vrm.update(0)` exactly as in the Expression Lab baseline.
+   * While motion runs, this path never steps spring physics (thumbnails, load).
+   */
   apply(input: Weights, g: Gaze, autoBlink: number, opening = this.opening): void {
+    if (this.motion.running) this.writeFrame(input, g, autoBlink, opening, 0, false)
+    else this.writeFrame(input, g, autoBlink, opening, 0, 'legacy')
+  }
+
+  /**
+   * One frame of the VRM pipeline: expressions and gaze → humanoid, lookAt, expression
+   * manager, node constraints, spring bones (at most once) → raw RoseQuartz morphs last,
+   * so VRM expression updates can never overwrite the approved raw morph values.
+   */
+  private writeFrame(input: Weights, g: Gaze, autoBlink: number, opening: number, dt: number, physics: boolean | 'legacy'): void {
     const vrm = this.vrm
     if (!vrm) return
     const { weights: m, blink } = evaluateFrame(input, autoBlink, this.rose, opening)
@@ -331,7 +358,16 @@ export class Viewer {
       vrm.lookAt.pitch = g[1] * 46
     }
     if (!this.rose && em && blink > 0) em.setValue('blink', blink)
-    vrm.update(0)
+    if (physics === 'legacy') vrm.update(0)
+    else {
+      // Same order as VRM.update() in three-vrm 3.6.1, with spring bones optional.
+      vrm.humanoid.update()
+      vrm.lookAt?.update(dt)
+      em?.update()
+      vrm.nodeConstraintManager?.update()
+      if (physics) vrm.springBoneManager?.update(dt)
+      vrm.materials?.forEach((mat) => (mat as { update?: (d: number) => void }).update?.(dt))
+    }
     for (const { o, pairs } of this.meshes) {
       const a = o.morphTargetInfluences!
       for (const [k, i] of pairs) {
@@ -355,12 +391,26 @@ export class Viewer {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.tick)
     this.controls.update()
-    if (!this.vrm || document.hidden) return
+    if (!this.vrm || document.hidden) {
+      this.lastNow = 0 // resume without a time jump
+      return
+    }
+    const dt = this.lastNow ? Math.min(MAX_DT, Math.max(0, (now - this.lastNow) / 1000)) : 0
+    this.lastNow = now
+    const live = this.motion.running
+
+    // 1–2. Procedural body and head motion (relative to the reference pose).
+    const manual = this.g[0] !== 0 || this.g[1] !== 0
+    if (live) this.motion.update(dt, this.comparing || this.track || manual ? 'locked' : 'free')
+
+    // 5. Blink timing (seeded while Living Idle runs, original timing otherwise).
     let blink = 0
     if (this.auto && now > this.nextBlink && !this.comparing) {
       this.blinkStart = now
-      this.nextBlink = now + nextBlinkDelay(Math.random())
+      const idleDelay = live ? this.motion.nextBlinkDelay() : null
+      this.nextBlink = now + (idleDelay != null ? idleDelay * 1000 : nextBlinkDelay(Math.random()))
     }
+    if (live && this.motion.frame.blink && this.auto && !this.blinkStart && !this.comparing) this.blinkStart = now
     if (this.blinkStart) {
       const u = (now - this.blinkStart) / BLINK_MS
       if (u >= 1 || !this.auto) {
@@ -368,6 +418,7 @@ export class Viewer {
         this.dirty = true
       } else blink = blinkCurve(u)
     }
+    // 4. Expression interpolation (unchanged).
     if (this.anim) {
       const { from, to, sg, eg, start, ms } = this.anim
       const t = smoothstep(clamp((now - start) / ms, 0, 1))
@@ -379,9 +430,10 @@ export class Viewer {
       }
       this.dirty = true
     }
-    if (this.dirty || this.settle > 0 || blink > 0) {
+    if (live || this.dirty || this.settle > 0 || blink > 0) {
       this.settle = Math.max(0, this.settle - 1)
       this.dirty = false
+      // 3. Gaze priority: Compare (neutral) > camera tracking > manual gaze > automatic gaze.
       let g = this.comparing ? ([0, 0] as Gaze) : this.g
       if (this.track && !this.comparing) {
         const d = this.camera.position
@@ -389,10 +441,66 @@ export class Viewer {
           .sub(this.vrm.humanoid.getRawBoneNode('head')!.getWorldPosition(this.headPos).add(new V(0, 0.055, 0)))
         g = [clamp(Math.atan2(d.x, d.z) / 0.94, -1, 1), clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)) / 0.84, -1, 1)]
       }
-      this.apply(this.comparing ? {} : this.m, g, this.comparing ? 0 : blink)
-      if (this.cpu) (this.renderer as SoftwareRenderer).tween = !!this.anim
+      if (live && !this.comparing) {
+        const f = this.motion.frame
+        const free = !this.track && !manual
+        const [hy, hp] = this.motion.headOffset()
+        // Micro-saccades always; glances only when free; eyes counter the head so the
+        // target stays put (camera, manual direction or glance) while the head moves.
+        g = [
+          clamp(g[0] + f.saccade[0] + (free ? f.glance[0] : 0) - hy / YAW_RANGE, -1, 1),
+          clamp(g[1] + f.saccade[1] + (free ? f.glance[1] : 0) - hp / PITCH_RANGE, -1, 1),
+        ]
+      }
+      const m = this.comparing ? {} : this.m
+      const b = this.comparing ? 0 : blink
+      // 6. VRM humanoid, lookAt, expressions, constraints, spring bones; raw morphs last.
+      if (live) this.writeFrame(m, g, b, this.opening, dt, this.springsOn && dt > 0)
+      else this.apply(m, g, b)
+      if (this.cpu) {
+        const sw = this.renderer as SoftwareRenderer
+        sw.tween = !!this.anim || live
+        if (live) sw.poseVersion++
+      }
+      // 7. Render.
       this.renderer.render(this.scene, this.camera)
     }
+  }
+
+  // ----- Living Idle commands (values come from the app; see src/data/motions) -----
+
+  configureIdle(config: IdleConfig): void {
+    this.motion.configureIdle(config)
+    const springs = config.physics.springs
+    if (springs !== this.springsOn) {
+      this.springsOn = springs
+      if (!springs && this.motion.running) this.vrm?.springBoneManager?.reset()
+    }
+    this.dirty = true
+  }
+
+  setIdleEnabled(on: boolean): void {
+    this.motion.setEnabled(on)
+    this.lastNow = 0
+    if (!on) {
+      // Back to the exact reference pose and rest springs; the static pipeline takes over.
+      this.vrm?.springBoneManager?.reset()
+      if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
+    }
+    this.dirty = true
+  }
+
+  setIdlePaused(on: boolean): void {
+    this.motion.setPaused(on)
+    this.dirty = true
+  }
+
+  resetIdle(): void {
+    this.motion.reset()
+    this.vrm?.springBoneManager?.reset()
+    this.lastNow = 0
+    if (this.cpu) (this.renderer as SoftwareRenderer).poseVersion++
+    this.dirty = true
   }
 
   /** Background + character composited into a new canvas (PNG snapshot). */
@@ -415,6 +523,9 @@ export class Viewer {
     const rc = new T.PerspectiveCamera(14.2, 1, 0.02, 50)
     rc.position.set(0, this.h * 0.875, this.h * 0.655)
     rc.lookAt(0, this.h * 0.875, 0)
+    // Thumbnails use the reference pose and never step physics or motion time.
+    const live = this.motion.running
+    if (live) this.motion.restorePose()
     this.apply(m, g, 0, opening)
     const r = this.renderer, ratio = r.getPixelRatio(), a = 224 / ratio
     r.setScissor(0, 0, a, a)
@@ -426,6 +537,7 @@ export class Viewer {
     c.getContext('2d')!.drawImage(this.canvas, 0, this.canvas.height - 224, 224, 224, 0, 0, 224, 224)
     r.setScissorTest(false)
     r.setViewport(0, 0, this.canvas.width / ratio, this.canvas.height / ratio)
+    if (live) this.motion.applyPose()
     this.dirty = true
     return (this.cache[key] = c.toDataURL('image/webp', 0.94))
   }
@@ -452,6 +564,7 @@ export class Viewer {
       VRMUtils.deepDispose(this.vrm.scene)
       this.vrm = null
     }
+    this.motion.detach()
     this.meshes = []
     this.cache = {}
     this.renderer.dispose?.()

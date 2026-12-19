@@ -9,7 +9,7 @@ import { Icon, type IconName } from './Icon.tsx'
 import type { LabAction, LabState } from './labState.ts'
 import { Range } from './Range.tsx'
 
-export type Panel = 'presets' | 'morphs' | 'gaze' | 'saved'
+export type Panel = 'presets' | 'morphs' | 'gaze' | 'motion' | 'saved'
 
 interface Card {
   id: string

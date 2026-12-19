@@ -83,3 +83,4 @@ dialog::backdrop{background:#1e153250;backdrop-filter:blur(3px)}dialog h2{font-s
 #morphInfo .gain{cursor:pointer;border-bottom:1px dotted currentColor;color:var(--primary)}
 @media(max-width:760px) and (orientation:portrait){.card .thumb{height:clamp(72px,10.5vh,110px)}}
 .viewHost{position:absolute;inset:0}
+#idleProfile{margin-top:16px;font-size:15px}#motion .fileActions{margin-top:18px}#motionInfo{margin-top:15px}

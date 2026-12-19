@@ -29,6 +29,8 @@ const paths = {
   close: 'M6 6l12 12M6 18 18 6',
   edit: 'M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1Z M15 5l4 4',
   split: 'M4 18h4c7 0 2-12 9-12h3M4 6h4c7 0 2 12 9 12h3',
+  pause: 'M8 5v14M16 5v14',
+  play: 'M7 4.5v15l12-7.5Z',
 } as const
 
 export type IconName = keyof typeof paths

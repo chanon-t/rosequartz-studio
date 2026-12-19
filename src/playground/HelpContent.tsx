@@ -15,6 +15,7 @@ export function HelpContent({ cpu, title, morphs, notify }: { cpu: boolean; titl
     ['Happy', 'Choose Relaxed for a gentle closed smile. With Happy, lower Smile opening to close the mouth while keeping the smiling eyes.'],
     ['Compare', 'Hold Compare or Space for neutral. Press R to reset the mix.'],
     ['Gaze', 'Drag the target or use the arrow keys. Directions are relative to the front view.'],
+    ['Motion Lab', 'Living Idle adds breathing, weight shifts, head, hand and eye motion with hair and clothing physics. It is off by default; manual gaze and Look at camera take priority over automatic glances.'],
     ['Local files', 'Open VRM reads a local model in this tab. Saved expressions stay in this browser. Use JSON for backup and transfer.'],
     ['Rendering', cpu ? 'CPU renderer · simplified lighting. Enable WebGL 2 for MToon shading and faster interaction.' : 'WebGL 2 · Three.js and Three-VRM.'],
     ['Character', title + ' · ' + morphs + ' morph targets.'],
