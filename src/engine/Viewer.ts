@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpressionMorphTargetBind } from '@pixiv/three-vrm'
 import { drawBackground } from './background.ts'
+import { happyLids, sculptHappy } from './happy.ts'
 import { FOV, ROSE_HEIGHT, framedHeight, viewFor } from './camera.ts'
 import {
   BLINK_MS,
@@ -304,6 +305,9 @@ export class Viewer {
     })
     const head = hum.getRawBoneNode('head')!.getWorldPosition(new V()).y
     const rose = source.rose
+    // All eight face primitives share the same morph buffers. Sculpt them once.
+    const face = rose && meshes.find(({ o }) => o.morphTargetDictionary?.Fcl_EYE_Joy !== undefined)
+    if (face) sculptHappy(face.o)
     const prev = this.vrm
     const change = !prev || !this.rose || !rose
     this.rose = rose
@@ -374,6 +378,7 @@ export class Viewer {
   private writeFrame(input: Weights, g: Gaze, autoBlink: number, opening: number, dt: number, physics: boolean | 'legacy'): void {
     const vrm = this.vrm
     if (!vrm) return
+    if (this.rose) input = happyLids(input, opening)
     const { weights: m, blink } = evaluateFrame(input, autoBlink, this.rose, opening)
     const em = vrm.expressionManager
     if (em) {
