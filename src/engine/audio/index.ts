@@ -1,0 +1,5 @@
+export { AudioPlayer, type AudioPlayerState } from './AudioPlayer.ts'
+export { AudioAnalyzer } from './AudioAnalyzer.ts'
+export { LipSyncController } from './LipSyncController.ts'
+export { speakingWeights } from './mouth.ts'
+export type { AmplitudeSource, ExpressionMouth, LipSyncConfig, MouthLayer } from './types.ts'

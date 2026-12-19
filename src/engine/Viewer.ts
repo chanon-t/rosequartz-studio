@@ -25,6 +25,7 @@ import { MotionController } from './motion/MotionController.ts'
 import type { PlayOptions } from './animation/AnimationPlayer.ts'
 import type { AnimationState, ClipData } from './animation/types.ts'
 import type { IdleConfig } from './motion/types.ts'
+import type { MouthLayer } from './audio/types.ts'
 import { SoftwareRenderer } from './SoftwareRenderer.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource, type RendererLike } from './types.ts'
 
@@ -125,6 +126,8 @@ export class Viewer {
   private animVersion = -1
   private animEmitAt = 0
   private readonly headPos = new V()
+  private mouthLayer: MouthLayer | null = null
+  private wasSpeaking = false
 
   constructor({ container, forceCpu = false }: ViewerOptions) {
     const doc = container.ownerDocument
@@ -423,6 +426,11 @@ export class Viewer {
     const live = this.motion.running
     if (this.wasLive && !live) this.endLive()
     this.wasLive = live
+    // Runtime mouth layer (audio lip sync): its own timeline, independent of body motion.
+    this.mouthLayer?.update(dt)
+    const speaking = !!this.mouthLayer?.active
+    if (this.wasSpeaking && !speaking) this.dirty = true // hand the mouth back to the expression
+    this.wasSpeaking = speaking
 
     // 1–2. Procedural body/head motion and skeletal animation (relative to the reference pose).
     const manual = this.g[0] !== 0 || this.g[1] !== 0
@@ -456,7 +464,7 @@ export class Viewer {
       }
       this.dirty = true
     }
-    if (live || this.dirty || this.settle > 0 || blink > 0) {
+    if (live || speaking || this.dirty || this.settle > 0 || blink > 0) {
       this.settle = Math.max(0, this.settle - 1)
       this.dirty = false
       // 3. Gaze priority: Compare (neutral) > camera tracking > manual gaze > automatic gaze.
@@ -478,14 +486,17 @@ export class Viewer {
           clamp(g[1] + f.saccade[1] + (free ? f.glance[1] : 0) - hp / PITCH_RANGE, -1, 1),
         ]
       }
-      const m = this.comparing ? {} : this.m
+      let m = this.comparing ? {} : this.m
+      let opening = this.opening
+      // 4b. Lip sync mouth on top of the expression (never stored; Compare stays neutral).
+      if (speaking && !this.comparing) ({ weights: m, opening } = this.mouthLayer!.apply(m, this.rose))
       const b = this.comparing ? 0 : blink
       // 6. VRM humanoid, lookAt, expressions, constraints, spring bones; raw morphs last.
-      if (live) this.writeFrame(m, g, b, this.opening, dt, this.springsOn && dt > 0)
-      else this.apply(m, g, b)
+      if (live) this.writeFrame(m, g, b, opening, dt, this.springsOn && dt > 0)
+      else this.apply(m, g, b, opening)
       if (this.cpu) {
         const sw = this.renderer as SoftwareRenderer
-        sw.tween = !!this.anim || live
+        sw.tween = !!this.anim || live || speaking
         if (live) sw.poseVersion++
       }
       // 7. Render.
@@ -519,6 +530,14 @@ export class Viewer {
     this.resetSeatSprings(vrm)
     this.lastNow = 0
     this.reframe()
+  }
+
+  // ----- Runtime mouth layer (audio lip sync; see src/engine/audio) -----
+
+  /** Attach a mouth layer (or null). It survives model loads, so outfit switches keep speaking. */
+  setMouthLayer(layer: MouthLayer | null): void {
+    this.mouthLayer = layer
+    this.dirty = true
   }
 
   // ----- Skeletal animation (clips come from src/data/animations or VRMA imports) -----

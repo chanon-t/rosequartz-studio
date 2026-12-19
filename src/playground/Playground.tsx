@@ -24,6 +24,10 @@ import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
 import { MotionPanel, type IdleState } from './MotionPanel.tsx'
 import { AnimationPanel } from './AnimationPanel.tsx'
+import { LipSyncPanel } from './LipSyncPanel.tsx'
+import { AudioPlayer } from '../engine/audio/AudioPlayer.ts'
+import { LipSyncController } from '../engine/audio/LipSyncController.ts'
+import { EXPRESSION_MOUTH, loadLipSync } from '../data/lipsync.ts'
 import { BUILT_IN_ANIMATIONS, forget, type LibraryEntry } from '../data/animations/index.ts'
 import { deleteImported, importVrma, listImported, loadPrefs, savePrefs } from '../data/animations/imported.ts'
 import { needsStanding } from '../engine/animation/AnimationPlayer.ts'
@@ -558,6 +562,24 @@ export function Playground() {
       if (blob) download(blob, 'RoseQuartz-' + model.key + '-' + Date.now() + '.png')
     })
 
+  // ----- Audio lip sync: engine objects live outside React state updates; the viewer pulls
+  // the mouth weight in its own loop. Created per mount (Strict Mode safe), disposed on unmount.
+  const [audio, setAudio] = useState<{ player: AudioPlayer; lipSync: LipSyncController } | null>(null)
+  useEffect(() => {
+    const player = new AudioPlayer()
+    const lipSync = new LipSyncController(player, loadLipSync(), EXPRESSION_MOUTH)
+    setAudio({ player, lipSync })
+    return () => {
+      player.dispose()
+      setAudio(null)
+    }
+  }, [])
+  useEffect(() => {
+    if (!viewer || !audio) return
+    viewer.setMouthLayer(audio.lipSync)
+    return () => viewer.setMouthLayer(null)
+  }, [viewer, audio])
+
   const onViewer = useCallback((v: Viewer | null) => setViewer(v), [])
   const onStartError = useCallback((msg: string) => setStartError(msg), [])
 
@@ -641,10 +663,10 @@ export function Playground() {
             </button>
           </div>
           <nav id="tabs">
-            {(['presets', 'morphs', 'gaze', 'motion', 'animation', 'saved'] as const).map((p) => (
-              <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={() => showTab(p)}>
+            {(['presets', 'morphs', 'gaze', 'motion', 'animation', 'lipsync', 'saved'] as const).map((p) => (
+              <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={(e) => { showTab(p); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}>
                 {p === 'saved' ? <Icon name="bookmark" /> : null}
-                {p[0]!.toUpperCase() + p.slice(1)}
+                {p === 'lipsync' ? 'Lip Sync' : p[0]!.toUpperCase() + p.slice(1)}
               </button>
             ))}
           </nav>
@@ -747,6 +769,7 @@ export function Playground() {
               onImport={importAnimation}
               onDelete={deleteAnimation}
             />
+            <LipSyncPanel hidden={panel !== 'lipsync'} player={audio?.player ?? null} lipSync={audio?.lipSync ?? null} notify={notify} />
             <SavedPanel
               hidden={panel !== 'saved'}
               viewer={viewer}

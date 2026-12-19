@@ -127,6 +127,30 @@ The **Animation** tab plays skeletal animations on the current outfit.
 The authoring guide (file locations, schema, keyframes, rotation conventions, previewing and
 testing across outfits) is [docs/animation.md](docs/animation.md).
 
+## Lip Sync (Audio Lip Sync v1)
+
+The **Lip Sync** tab plays a local audio file (WAV, MP3, M4A, or OGG where the browser
+supports it). Airina's mouth follows its loudness in real time.
+
+- **Audio player**: Upload/Replace, Remove, Play/Pause, Stop, Replay, a timeline, Loop and
+  Volume. Audio stays in the tab. It is never uploaded or saved, and it is gone after a reload.
+- **Lip sync settings**: an on/off switch, so you can compare while the audio keeps playing,
+  plus Sensitivity, Noise gate, Full opening level, Maximum mouth opening, Attack, Release
+  and Reset to defaults. Tuning persists under `rosequartz.lipsync.v1`, and the defaults are
+  in `src/data/lipsync.ts`.
+- **Live monitor**: audio level (RMS) and mouth opening (0 to 100%) meters, updated at about
+  12 Hz.
+- It drives only the A mouth shape (`Fcl_MTH_A`) on top of the selected expression. Happy
+  talks with a closed smile and smiling eyes, Relaxed with a gentle smile, and Angry and Sad
+  keep their brows and eyes. Silent gaps close the mouth.
+- Stopping, pausing or removing the audio restores the exact expression. Presets, thumbnails
+  and Compare are unaffected.
+- It is independent of Living Idle and body animations (start Talking yourself), and it keeps
+  playing across outfit switches.
+
+Architecture, the signal path, tuning and future TTS hooks are in
+[docs/lip-sync.md](docs/lip-sync.md).
+
 ## Saved presets and data transfer
 
 Presets use the same browser-local keys as the reference: `rosequartz.lab.v1.rose` for the
@@ -148,14 +172,17 @@ src/engine/      framework-independent: no React imports
   motion/            MotionController, MotionLayer, IdleMotion (procedural idle), noise, types
   animation/         AnimationPlayer (playback, ownership, fades), clips (keyframe/procedural
                      samplers + validation), vrma (VRMA loader), types (schema)
+  audio/             AudioPlayer (local file, single Web Audio graph), AudioAnalyzer (RMS),
+                     LipSyncController (RMS → mouth), mouth (mouth → expression weights)
 src/data/        characters (approved outfits), expression catalogue, preset storage/import/export
+  lipsync.ts         lip sync tuning defaults, ranges, expression mouth table, storage
   motions/idle.ts    Living Idle profiles and tuning values (Calm, Friendly, Attentive), JSON I/O
   animations/        library registry (auto-discovers clips/ and src/assets/animations/),
                      clips/ (code-authored animations), imported.ts (IndexedDB VRMA store, prefs)
 src/assets/animations/  permanent project VRMA files (+ optional JSON sidecars)
 src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
                  panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab),
-                 AnimationPanel (Animation Lab), labState
+                 AnimationPanel (Animation Lab), LipSyncPanel (Lip Sync), labState
 src/offline/     GLB packer + portable HTML assembler (Node script and in-browser)
 scripts/         setup-assets, build-offline, e2e
 tests/           Vitest suites
@@ -185,6 +212,10 @@ public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
   runs inside the same render loop as idle. Definitions live in `src/data/animations/`, so
   adding an animation never touches the viewer or React. See
   [docs/animation.md](docs/animation.md).
+- **Lip sync.** `viewer.setMouthLayer(layer)` attaches a runtime mouth layer (a
+  `LipSyncController`). The viewer calls it once per frame in its own loop and applies its
+  mouth to the expression for that frame only. Audio objects live outside React, and the
+  panel polls meters at about 12 Hz. See [docs/lip-sync.md](docs/lip-sync.md).
 
 Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer diagnostics), and
 `?renderer=cpu` forces the CPU fallback.
