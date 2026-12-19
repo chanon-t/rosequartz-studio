@@ -1,39 +1,48 @@
 import { gesture, keys, lap, type Arm } from '../acting.ts'
-import { phraseArms } from '../phrasing.ts'
+import { loose, phraseArms } from '../phrasing.ts'
 
 const lift: Arm = {
-  upper: [-.58, -.80, .17], fore: [-.33, .24, .91],
-  fingers: [-.36, .06, .93], palm: [.88, -.43, .19], shape: 'soft',
+  upper: [-.566, -.80, .16], fore: [-.17, .27, .95],
+  fingers: [-.245, .035, .96], palm: [.84, -.52, .23], shape: 'soft',
 }
 const out: Arm = {
-  upper: [-.59, -.72, .34], fore: [-.24, .93, .27],
-  fingers: [-.55, .83, .10], palm: [.06, -.04, .99], shape: 'fan',
+  upper: [-.56, -.73, .36], fore: [-.24, .93, .27],
+  fingers: [-.54, .84, .06], palm: [.06, -.04, .99], shape: 'wave',
 }
 const inside: Arm = {
-  upper: [-.59, -.69, .38], fore: [-.06, .94, .33],
-  fingers: [.34, .935, .1], palm: [.08, -.15, 1], shape: 'fan',
+  upper: [-.56, -.70, .39], fore: [-.045, .94, .33],
+  fingers: [.35, .93, .08], palm: [.1, -.12, 1], shape: 'waveReturn',
 }
 
-const clip = gesture('gesture.wave', 'Wave', 'Gesture', 'Two soft wrist sweeps and a relaxed return.', 2.97,
+const clip = gesture('gesture.wave', 'Wave', 'Gesture', 'A broad hello, a smaller sweep and a relaxed return.', 2.97,
   ['greeting', 'hello', 'hand'], {
-    rightShoulder: keys([0,0,0,0], [.51,0,4,-4], [1.31,0,3.6,-3.4], [1.75,0,3,-2.7], [2.32,0,1.5,.3], [2.9,0,0,0]),
-    head: keys([0,0,0,0], [.53,-2,2,-5], [1.35,2,-1,-4], [2.12,1,0,-2], [2.84,0,0,0]),
-    chest: keys([0,-1,0,0], [.62,1,4,-1], [1.56,0,3,-1], [2.34,-.4,1,.2], [2.9,-1,0,0]),
+    rightShoulder: keys([0,0,0,0], [.19,0,2,-1.3], [.56,0,4,-5.6], [1.25,0,3.4,-4.4],
+      [1.83,0,2.8,-3.5], [2.23,0,1.2,-.8], [2.64,0,0,.36], [2.97,0,0,0]),
+    head: keys([0,0,0,0], [.32,-1,0,1.3], [.79,-1.3,1.2,4.6], [1.57,1.2,-.4,3.1],
+      [2.18,1.5,-.75,.9], [2.68,-.2,0,-.38], [2.97,0,0,0]),
+    chest: keys([0,0,0,0], [.38,-1.6,3,.75], [.92,.65,4,.96], [1.76,.4,2.6,.67],
+      [2.36,-.5,.86,-.5], [2.97,0,0,0]),
   }, false, .2)
 
+// Preserve the underlying breath while keeping a clear shoulder lift.
+clip.rotationWeight = bone => bone === 'chest' ? .63 : bone === 'rightShoulder' ? .78 : 1
+
 export default phraseArms(clip, {
-  right: [{ rise: .46, fall: .82, beats: [
-    [0, lap], [.27, lift],
-    [.46, { ...out, upper: [-.65,-.71,.26], fore: [-.41,.66,.63], fingers: [-.43,.54,.72], palm: [.49,-.52,.75], shape: 'near' }],
-    [.67, out], [.93, inside],
-    [1.21, { ...out, fingers: [-.49,.86,.08] }],
-    [1.49, { ...inside, fore: [-.04,.95,.30], fingers: [.27,.95,.1] }],
-    [1.76, { ...out, fore: [-.19,.92,.35], fingers: [-.34,.92,.16] }],
-    // Elbow drops first. The loose wrist folds inward across the body,
-    // following a different path from the initial outward lift.
-    [1.99, { ...inside, upper: [-.51,-.8,.32], fore: [.05,.79,.61], fingers: [.2,.89,.4], palm: [.64,-.37,.78], shape: 'near' }],
-    [2.24, { ...lift, upper: [-.39,-.89,.26], fore: [.20,.48,.86], fingers: [.46,.40,.79], palm: [.84,-.47,-.32] }],
-    [2.54, { ...lift, upper: [-.33,-.94,.13], fore: [.25,.06,.96], fingers: [.39,-.16,.91], palm: [.48,-.83,-.29] }],
-    [2.97, lap],
+  right: [{ rise: .45, fall: .8, beats: [
+    [0, lap], [.24, lift],
+    [.46, { ...out, upper: [-.617,-.725,.31], fore: [-.30,.62,.72], fingers: [-.34,.432,.836], palm: [.5,-.54,.73], shape: 'near' }],
+    // First sweep opens quickly. The smaller echo takes longer to turn.
+    [.65, out], [.89, inside],
+    [1.15, { ...out, fore: [-.22,.94,.28], fingers: [-.48,.875,.07] }],
+    [1.46, { ...inside, fore: [-.06,.94,.31], fingers: [.24,.967,.10] }],
+    [1.82, { ...out, upper: [-.54,-.77,.34], fore: [-.17,.93,.33], fingers: [-.31,.94,.13] }],
+    // Drop the elbow while the fingers are still high, then turn the palm
+    // in and let the hand trace a shallow hook back to the current posture.
+    [2.01, { ...inside, upper: [-.43,-.86,.26], fore: [.02,.84,.54], fingers: [.1,.94,.32], palm: [.55,-.37,.75] }],
+    [2.25, { ...lift, upper: [-.34,-.92,.2], fore: [.23,.5,.84], fingers: [.44,.61,.65], palm: [.87,-.47,-.14] }],
+    [2.52, { ...loose, upper: [-.31,-.94,.12], fore: [.36,.05,.93], fingers: [.53,-.03,.84] }],
+    [2.76, loose], [2.97, lap],
   ] }],
+}, {
+  left: [[0,0], [.88,.49], [1.72,.44], [2.12,.46], [2.97,0]],
 })

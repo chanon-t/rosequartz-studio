@@ -152,9 +152,20 @@ and [Wave](../src/data/animations/clips/gesture-wave.ts). Wrap the clip in
 [`phraseArms`](../src/data/animations/phrasing.ts) and give each arm its own ordered,
 non-overlapping phrases. Each phrase has a list of beats in clip seconds and a `rise`
 and `fall` duration in seconds. Leave room for both ramps and at least 0.12 s between
-beats for the fingers to follow. The arm blends back to the current standing or seated
-pose outside each phrase. This helper opts into continuous rotation curves for the
-whole clip. Other clips retain their original easing.
+beats for the fingers to follow. The wrist and fingers follow the elbow both during
+the gesture and as the arm blends back to the current standing or seated pose.
+
+The optional third argument to `phraseArms` controls the resting arm. For each side,
+supply ordered `[time, weight]` pairs starting at `[0, 0]` and ending at
+`[clip.duration, 0]`. A weight of 0 leaves the arm in its current posture. A weight
+around 0.4 adds a slight bend toward `loose`. Use `loose` at the ends of the active
+phrases too when the resting weight is nonzero. The active gesture takes precedence
+at full strength. Omit the side to return fully to the base pose between phrases.
+
+To keep breathing visible, set `clip.rotationWeight` for the chest and shoulders
+before calling `phraseArms`. The helper handles the arm, wrist and finger weights
+and opts the whole clip into continuous rotation curves. Other clips keep their
+original easing.
 
 The [seated pose](../src/data/motions/seated.ts) is a persistent base beneath the clip
 player. Hips and legs stay planted. Breathing, gaze and head motion continue, with less

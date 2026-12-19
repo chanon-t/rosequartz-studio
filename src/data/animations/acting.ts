@@ -8,7 +8,7 @@ import type { BoneName } from '../../engine/motion/types.ts'
 type Vec = [number, number, number]
 type Tracks = KeyframeAnimation['tracks']
 type Side = 'right' | 'left'
-type Shape = 'rest' | 'fan' | 'offer' | 'soft' | 'point' | 'cup' | 'near'
+type Shape = 'rest' | 'fan' | 'wave' | 'waveReturn' | 'offer' | 'soft' | 'point' | 'cup' | 'near'
 export interface Arm {
   upper: Vec
   fore: Vec
@@ -22,6 +22,8 @@ export interface Arm {
 const shapes: Record<Shape, [number, number, number, number, number, number]> = {
   rest:  [7, 10, 14, 18, 3, 3],
   fan:   [3,  2,  5,  9, 9, 12],
+  wave:  [3,  5,  9, 13, 6, 6],
+  waveReturn: [4, 6, 10, 15, 5, 4],
   offer: [9, 13, 17, 22, 6, 6],
   soft:  [13, 21, 26, 32, 3, 1],
   point: [4, 38, 45, 48, 2, -9],
