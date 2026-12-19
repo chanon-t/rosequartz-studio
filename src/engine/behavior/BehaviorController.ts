@@ -9,7 +9,7 @@ export interface BehaviorRequest {
   intent: BehaviorIntent
   emotion?: BehaviorEmotion
   intensity?: number
-  /** Replay the voice prepared by the host. Only speech-capable intents use it. */
+  /** Play the prepared voice, or continue an active utterance. Speech intents only. */
   speak?: boolean
 }
 export type BehaviorPhase = 'idle' | 'gesture' | 'talking' | 'listening' | 'hold'
@@ -79,12 +79,18 @@ export class BehaviorController {
     this.publish({ speaking: false })
   }
 
-  /** Latest intent wins. New requests interrupt the active action and its audio. */
+  /** Latest visual intent wins. Speech-to-speech transitions keep the active voice. */
   run(request: BehaviorRequest): void {
-    this.endVoice()
-    this.active = true
-    this.startedVoice = false
     const { intent } = request
+    const wantsVoice = !!request.speak && SPEECH.has(intent) && this.ports.voiceLoaded()
+    const continueVoice = wantsVoice && this.voiceOwned && (this.voicePending || this.ports.voicePlaying())
+    if (!continueVoice) {
+      this.endVoice()
+      // A manually playing voice is interrupted when the lab takes ownership.
+      if (this.ports.voicePlaying()) this.ports.stopVoice()
+    }
+    this.active = true
+    this.startedVoice = continueVoice
     const preset = BEHAVIOR_PRESETS[intent]
     const intensity = Number.isFinite(request.intensity) ? Math.min(1, Math.max(0, request.intensity!)) : preset.intensity
     this.ports.expression(request.emotion ?? preset.emotion, intensity, intent === 'thinking' ? [.16, .10] : [0, 0], intent !== 'thinking')
@@ -96,7 +102,7 @@ export class BehaviorController {
       this.ports.stopClip()
       this.phase('idle')
     }
-    if (request.speak && SPEECH.has(intent) && this.ports.voiceLoaded()) {
+    if (wantsVoice && !continueVoice) {
       const token = this.generation
       this.startedVoice = true
       this.voiceOwned = this.voicePending = true

@@ -36,7 +36,7 @@ export function BehaviorPanel(p: {
       <p className="helpText">{audio?.loaded ? audio.name : 'Upload a voice in Lip Sync first, or try the gestures silently.'}</p>
       <div className="fileActions"><button className="btn white" onClick={p.onAudio}>Open Lip Sync</button></div>
       <div className="fileActions"><button className="btn white" disabled={!p.controller} onClick={() => p.run({ intent: 'idle' })}>Stop · Return to idle</button></div>
-      <p className="helpText behaviorHint">Greeting, Talking and Thank you can play the selected voice once. Listening stays active until another action. Leaving this tab returns control to the manual labs.</p>
+      <p className="helpText behaviorHint">Greeting, Talking and Thank you share the current voice during playback. Other actions or disabling voice for the next action interrupt speech. Listening stays active until another action. Leaving this tab returns control to the manual labs.</p>
     </section>
   )
 }

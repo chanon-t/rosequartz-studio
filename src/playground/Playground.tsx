@@ -639,8 +639,6 @@ export function Playground() {
     if (!behavior || !modelRef.current.info || busyRef.current) return
     setIdle(s => ({ ...s, enabled: true, paused: false }))
     setAutoBoth(isValidKey(keyFor('blink', modelRef.current.info.rose), modelRef.current.info))
-    // A manually playing voice is stopped before the behavior claims playback.
-    if (audio?.player.playing) audio.player.stop()
     behavior.run(request)
   }
 

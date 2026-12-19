@@ -9,8 +9,9 @@ included. The default voice mode is V2 for new settings.
 
 1. In Lip Sync, upload a voice file. Leave lip sync enabled. The audio stays local.
 2. Open Behavior. Choose Sitting for a seated preview, if desired.
-3. Click Greeting, then Talking or Thank you during playback. Try Laugh or
-   Surprised mid-speech to interrupt. Turn off the voice checkbox for silent tests.
+3. Click Greeting, then Talking or Thank you during playback. The voice and lip
+   sync continue without seeking or restarting. Try Laugh or Surprised mid-speech
+   to interrupt. Turn off the voice checkbox for silent tests.
 4. Listening gives an acknowledgment nod and remains attentive until another
    intent. Stop returns to idle. The controller enables Living Idle and auto blink.
 5. Leave the tab to release behavior control. Manual labs remain independent.
@@ -35,9 +36,14 @@ No bone commands are exposed in the intent contract.
 | thankYou | Happy and Thank You | Talking rest if speech remains, then idle |
 | surprised | Surprised and reaction clip | Idle after a short hold |
 
-The latest intent wins. An interrupted voice is stopped, and the next request
-can play the loaded audio from the beginning. Speech clips play once even if
-the audio lab had Loop enabled. Speech may begin alongside a gesture. The
+The latest intent wins for animation and expression. With voice enabled,
+switching among Greeting, Talking and Thank You preserves an active or pending
+behavior-owned utterance. The same audio element and lip sync envelope continue
+without seeking, stopping or replaying. A speech request after playback ends
+starts a new utterance from the beginning. Non-speech intents, silent requests,
+Stop and releasing the lab still interrupt the voice. Manual audio playback is
+stopped when an intent takes ownership. Speech clips play once even if the
+audio lab had Loop enabled. Speech may begin alongside a gesture. The
 controller observes actual audio playback and animation state, then returns
 to Idle after a 0.45 s hold. The viewer calls update inside its existing loop.
 No additional timers advance skeletal animation.
