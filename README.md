@@ -1,0 +1,127 @@
+# RoseQuartz Character Playground
+
+A React + TypeScript + Three.js port of the RoseQuartz Character Playground, **v1.1B Smile**.
+It renders the same character, look, expressions, controls and saved-preset behaviour as the
+approved standalone HTML. It runs fully locally: no CDN, no remote services, local fonts.
+
+- Vite 8, React 19 (Strict Mode), TypeScript (strict)
+- three **0.187.0** (r187) and @pixiv/three-vrm **3.6.1**, the same versions as the reference, deduped to one Three.js instance
+- GLTFLoader + VRMLoaderPlugin + MToon, OrbitControls, plus the original CPU fallback renderer
+
+## Quick start
+
+```bash
+npm install
+npm run setup          # extracts and verifies the three private VRM files
+npm run dev            # http://localhost:5173
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run setup` | Extracts the approved VRMs from the private ZIP into `public/characters/rosequartz/` and checks their SHA-256 digests. Idempotent. |
+| `npm run dev` | Dev server with React Strict Mode and hot reload |
+| `npm run typecheck` | `tsc --noEmit` (strict) |
+| `npm test` | Vitest unit and behaviour tests |
+| `npm run build` | Typecheck, then production build into `dist/` |
+| `npm run preview` | Serves `dist/` locally (http://localhost:4173) |
+| `npm run test:e2e` | Browser checks in local Google Chrome against `vite preview` and the dev server (needs `npm run build` first; add `-- --offline` to also test the in-app offline export) |
+| `npm run build:offline` | Builds the portable single-file HTML in `dist-offline/` |
+| `npm run check` | typecheck + test + build |
+
+## Model assets (private)
+
+The VRM files are private and never committed (see `.gitignore`). The setup script looks for
+`RoseQuartz-Smile-VRM.zip` in `reference/`, then the project root, then `../reference/`.
+You can also pass a path:
+
+```bash
+npm run setup -- --zip /path/to/RoseQuartz-Smile-VRM.zip   # or ROSEQUARTZ_VRM_ZIP=/path npm run setup
+npm run setup -- --force                                   # re-extract
+```
+
+It extracts **only** these three entries. It refuses unexpected names and unsafe paths, verifies
+size and SHA-256, and writes each file atomically. The bytes are never modified.
+
+| ID | Label | File | SHA-256 |
+| --- | --- | --- | --- |
+| `sweet` (default) | Sweet Poison | `RoseQuartz-SweetPoison-v1.1B-Smile.vrm` | `43ac4d11…b385c` |
+| `maid` | Maid | `RoseQuartz-Maid-v1.1B-Smile.vrm` | `51c17fe2…afff6` |
+| `base` | Original | `RoseQuartz-v1.1B-Smile.vrm` | `20a9ffd5…f3a71` |
+
+The full digests are in `src/data/characters.ts`. Models are fetched on demand, through relative
+URLs (`characters/rosequartz/<file>`), when an outfit is chosen. This works under `dev`,
+`preview` and sub-folder hosting.
+
+**After a fresh clone**, put the ZIP back in `reference/` (or anywhere, then pass `--zip`) and
+run `npm install && npm run setup`.
+
+## Portable offline HTML
+
+```bash
+npm run build:offline
+open -a "Google Chrome" dist-offline/RoseQuartz-Playground-Smile.html
+```
+
+This builds the app from source and inlines the JS, CSS, fonts and icon. It also embeds the
+three outfits in the reference's packed format: one shared bin of de-duplicated GLB
+bufferViews, one bin per outfit, gzip and base64. Packing is self-checked: every outfit must
+reassemble byte for byte. The output (~29 MiB) opens from disk with no server.
+
+In a production build (`npm run preview`), **Help → Download offline HTML** produces the same
+file inside the browser tab. The button is hidden in `npm run dev`, because the dev server
+serves unbundled modules. The original HTML is only a reference and is never reused for the
+export.
+
+## Saved presets and data transfer
+
+Presets use the same browser-local keys as the reference: `rosequartz.lab.v1.rose` for the
+bundled outfits, and `rosequartz.lab.v1.<model title>` for local VRMs. Input is sanitised,
+legacy smile saves are converted, and unreadable data is never deleted. Browser storage is tied
+to an origin. Presets saved in the old HTML (`file://`) are not visible at
+`http://localhost:5173`. To move them: **Saved → Export JSON** in the old app, then
+**Import JSON** in the new one (`rosequartz.expression-lab` v1).
+
+## Project layout and engine boundaries
+
+```
+src/engine/      framework-independent: no React imports
+  Viewer.ts          scene, camera presets, VRM load/dispose, initial arm pose, lighting, gaze,
+                     auto-blink, interpolation, thumbnails, snapshots, single render loop
+  expressions.ts     raw mapping, split, lids (mouth/eyelid blending), scaling, frame evaluation
+  SoftwareRenderer.ts  CPU fallback when WebGL 2 is unavailable
+  background.ts, camera.ts, assets.ts (bundled/offline/local byte sources), types.ts
+src/data/        characters (approved outfits), expression catalogue, preset storage/import/export
+src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
+                 panels (Presets, Morphs, Gaze, Saved), labState (pure reducer)
+src/offline/     GLB packer + portable HTML assembler (Node script and in-browser)
+scripts/         setup-assets, build-offline, e2e
+tests/           Vitest suites
+public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
+```
+
+- **React owns UI state and commands.** The pure reducer in `labState.ts` holds weights,
+  intensity, gaze, opening, tracking and transition. Commands send targets to the viewer with
+  `viewer.target(weights, gaze, ms)`. Per-frame values (interpolation, blinking, tracking) stay
+  inside the viewer and never go through React state.
+- **One viewer, one canvas pair, one loop.** The `Viewer` creates its own background and 3D
+  canvases inside a host element. `dispose()` cancels the animation frame, disconnects the
+  ResizeObserver, removes listeners, disposes OrbitControls, the VRM and the renderer, and
+  removes the canvases. That makes Strict Mode double mounts, hot reload and remounts safe.
+  Model loads carry a token, so a superseded or post-dispose load is discarded
+  (`StaleLoadError`).
+- **Bundled versus third-party models.** RoseQuartz outfits drive the raw `Fcl_*` morphs with
+  the reference lid and mouth rules and leave the VRM preset bindings unused, so nothing is
+  applied twice. Local VRMs use VRM expressions (`@happy`, …) and their own framing height.
+- **Extension point.** Future motion or speech code can drive the same `Viewer` API: `target()`,
+  `apply()`, `vrm`, `setFrame()`. No placeholder features were added.
+
+Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer diagnostics), and
+`?renderer=cpu` forces the CPU fallback.
+
+## License notices
+
+three.js (MIT), three-vrm (MIT) and DM Sans (SIL OFL 1.1) notices are in `public/licenses/` and
+are copied into every build. Legal comments are kept in the JS bundle, and the offline HTML
+carries the notices in a trailing comment, as the reference does.

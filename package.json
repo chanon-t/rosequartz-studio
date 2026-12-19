@@ -1,0 +1,44 @@
+{
+  "name": "rosequartz-playground",
+  "private": true,
+  "version": "1.1.0",
+  "description": "RoseQuartz Character Playground (v1.1B Smile) for local development",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-assets.ts",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node scripts/e2e.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "build:offline": "node scripts/build-offline.ts",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.6.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "27.4.0",
+    "puppeteer-core": "26.3.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "three": "$three"
+  }
+}

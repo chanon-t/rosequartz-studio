@@ -1,0 +1,610 @@
+// RoseQuartz Character Playground: React owns UI state and user commands;
+// the framework-independent Viewer owns rendering and per-frame animation.
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import gem from '../assets/gem.svg?inline'
+import { CHARACTER, DEFAULT_OUTFIT, outfitById, outfitPath, type OutfitId } from '../data/characters.ts'
+import {
+  exportJson,
+  loadPresets,
+  MAX_IMPORT_BYTES,
+  mergeImported,
+  nameTaken,
+  parseImport,
+  sanitize,
+  storageKey,
+  writePresets,
+  type SavedPreset,
+} from '../data/presetStore.ts'
+import { bundledSource, fileSource } from '../engine/assets.ts'
+import { keyFor, scaled, type ExpressionName, type Gaze, type Weights } from '../engine/expressions.ts'
+import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource } from '../engine/types.ts'
+import { StaleLoadError, Viewer } from '../engine/Viewer.ts'
+import { HelpContent } from './HelpContent.tsx'
+import { Icon } from './Icon.tsx'
+import { labReducer, initialLab, viewerTarget, type LabAction, type LabState } from './labState.ts'
+import { Modal, type DialogSpec } from './Modal.tsx'
+import { GazePanel, MorphsPanel, PresetsPanel, SavedPanel, type Panel } from './panels.tsx'
+import { Stage } from './Stage.tsx'
+import { download } from './download.ts'
+
+export interface ModelState {
+  key: string
+  info: LoadedModel | null
+  title: string
+}
+export interface Overlay {
+  visible: boolean
+  title: string
+  detail: string
+  retry: (() => void) | null
+}
+
+const FRAMES: Frame[] = ['face', 'bust', 'body']
+
+/** Does the current model have this morph (`Fcl_*`) or VRM expression (`@name`)? */
+export function isValidKey(k: string, info: LoadedModel | null): boolean {
+  if (!info) return false
+  return k.startsWith('@') ? info.expressions.includes(k.slice(1)) : info.names.includes(k)
+}
+
+function outfitSource(id: string): ModelSource {
+  const o = outfitById(id) ?? outfitById(DEFAULT_OUTFIT)!
+  return bundledSource(o.id, o.label, outfitPath(o))
+}
+
+const params = new URLSearchParams(globalThis.location?.search ?? '')
+
+export function Playground() {
+  const [viewer, setViewer] = useState<Viewer | null>(null)
+  const viewerRef = useRef<Viewer | null>(null)
+  const [startError, setStartError] = useState('')
+
+  const [lab, setLab] = useState<LabState>(initialLab)
+  const labRef = useRef<LabState>(initialLab)
+  const [model, setModel] = useState<ModelState>({ key: '', info: null, title: '' })
+  const modelRef = useRef(model)
+  const [modelRev, setModelRev] = useState(0)
+  const [localFile, setLocalFile] = useState<File | null>(null)
+  const localFileRef = useRef<File | null>(null)
+  const [busy, setBusyState] = useState(false)
+  const busyRef = useRef(false)
+  const loadSeq = useRef(0)
+  const [overlay, setOverlay] = useState<Overlay>({ visible: true, title: 'Loading RoseQuartz…', detail: '', retry: null })
+
+  const [panel, setPanel] = useState<Panel>('presets')
+  const [cardSet, setCardSet] = useState<'vrm' | 'studio'>('vrm')
+  const [group, setGroup] = useState('All')
+  const [search, setSearch] = useState('')
+  const [auto, setAutoState] = useState(false)
+  const [saved, setSavedState] = useState<SavedPreset[]>([])
+  const savedRef = useRef<SavedPreset[]>([])
+  const storeKeyRef = useRef('')
+  const [storeWarning, setStoreWarning] = useState(false)
+
+  const [frame, setFrameState] = useState<Frame>('face')
+  const [light, setLightState] = useState<LightSettings>({ ...DEFAULT_LIGHT })
+  const [popover, setPopover] = useState<'wardrobe' | 'scene' | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [comparing, setComparing] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [dialog, setDialog] = useState<DialogSpec | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const modelInput = useRef<HTMLInputElement>(null)
+  const jsonInput = useRef<HTMLInputElement>(null)
+
+  const info = model.info
+  const rose = info?.rose ?? false
+  const valid = useCallback((k: string) => isValidKey(k, modelRef.current.info), [])
+  const kf = (name: ExpressionName) => keyFor(name, rose)
+
+  const setBusy = (b: boolean) => {
+    busyRef.current = b
+    setBusyState(b)
+  }
+  const setSaved = (list: SavedPreset[]) => {
+    savedRef.current = list
+    setSavedState(list)
+  }
+
+  const notify = useCallback((s: string) => {
+    setToast(s)
+    clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(null), 2400)
+  }, [])
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
+
+  /** Send lab state to the viewer (instant or with the configured transition). */
+  const pushLab = useCallback((s: LabState, smooth: boolean) => {
+    const v = viewerRef.current
+    if (!v) return
+    v.opening = s.opening
+    v.track = s.track
+    const t = viewerTarget(s)
+    v.target(t.weights, t.gaze, smooth ? s.fade : 0)
+  }, [])
+
+  const dispatch = useCallback(
+    (a: LabAction) => {
+      const r = labReducer(labRef.current, a)
+      labRef.current = r.state
+      setLab(r.state)
+      if (r.push !== 'none') pushLab(r.state, r.push === 'smooth')
+    },
+    [pushLab],
+  )
+
+  const showTab = useCallback((next: Panel) => {
+    setPanel(next)
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [])
+
+  const writeStore = (list: SavedPreset[]) => {
+    const ok = writePresets(storeKeyRef.current, list)
+    if (!ok) setStoreWarning(true)
+    return ok
+  }
+
+  const load = useCallback(
+    async (source: ModelSource, file?: File): Promise<void> => {
+      const v = viewerRef.current
+      if (!v || busyRef.current) return
+      const token = ++loadSeq.current
+      setBusy(true)
+      setOverlay({ visible: true, title: 'Loading ' + source.label + '…', detail: '', retry: null })
+      try {
+        const cur = modelRef.current
+        const keep = !!cur.key && cur.key !== 'local' && source.rose
+        const loaded = await v.load(source)
+        if (token !== loadSeq.current) return
+        if (file) {
+          localFileRef.current = file
+          setLocalFile(file)
+        }
+        const title = loaded.title || (file ? file.name : CHARACTER.name)
+        const next: ModelState = { key: loaded.key, info: loaded, title }
+        modelRef.current = next
+        setModel(next)
+        setModelRev((r) => r + 1)
+        if (!keep) {
+          const r = labReducer(labRef.current, { type: 'resetModel' })
+          labRef.current = r.state
+          setLab(r.state)
+          setCardSet('vrm')
+          setSearch('')
+          setGroup('All')
+          storeKeyRef.current = storageKey(loaded.rose, title)
+          setSaved(loadPresets(storeKeyRef.current))
+          const canBlink = isValidKey(keyFor('blink', loaded.rose), loaded)
+          v.auto = canBlink
+          setAutoState(canBlink)
+          showTab('presets')
+        }
+        pushLab(labRef.current, false)
+        setOverlay((o) => ({ ...o, visible: false }))
+      } catch (error) {
+        if (error instanceof StaleLoadError || token !== loadSeq.current) return
+        console.error(error)
+        const msg = error instanceof Error ? error.message : String(error)
+        if (modelRef.current.key) {
+          setOverlay((o) => ({ ...o, visible: false }))
+          notify('Could not open model. ' + msg)
+        } else
+          setOverlay({ visible: true, title: 'Could not load model', detail: msg, retry: () => void load(source, file) })
+      } finally {
+        if (token === loadSeq.current) setBusy(false)
+      }
+    },
+    [notify, pushLab, showTab],
+  )
+
+  // Latest values for document-level listeners.
+  const latest = useRef({ lab, cardSet, panel, expanded, light, frame, auto })
+  latest.current = { lab, cardSet, panel, expanded, light, frame, auto }
+
+  // A (re)created viewer gets the current scene settings and the current model.
+  useEffect(() => {
+    viewerRef.current = viewer
+    if (!viewer) return
+    loadSeq.current++
+    busyRef.current = false
+    const L = latest.current
+    viewer.setLight(L.light)
+    viewer.frame = L.frame
+    viewer.reframe()
+    viewer.auto = L.auto
+    const cur = modelRef.current
+    const file = localFileRef.current
+    if (cur.key === 'local' && file) void load(fileSource(file), file)
+    else void load(outfitSource(cur.key && cur.key !== 'local' ? cur.key : DEFAULT_OUTFIT))
+    if (params.has('debug')) Object.assign(window, { __rosequartz: { viewer, Viewer } })
+  }, [viewer, load])
+
+  // ----- expression commands -----
+  const choose = (id: string, weights: Weights, gaze: Gaze = [0, 0], intensity = 1, track = false, opening = 1) =>
+    dispatch({ type: 'choose', id, weights, gaze, intensity, track, opening })
+  const edit = (key: string, value: number, quick = false) => dispatch({ type: 'edit', key, value, quick, rose })
+  const setGaze = (x: number, y: number) => {
+    if (!modelRef.current.info?.hasLookAt) return
+    dispatch({ type: 'gaze', x, y })
+  }
+  const reset = () => {
+    setGroup('All')
+    setSearch('')
+    choose('neutral', {})
+    if (latest.current.cardSet !== 'vrm') setCardSet('vrm')
+    if (latest.current.panel === 'saved') showTab('presets')
+  }
+  const compare = useCallback((on: boolean) => {
+    const v = viewerRef.current
+    if (!v) return
+    v.comparing = on
+    v.invalidate()
+    setComparing(on)
+  }, [])
+  const chooseFrame = (f: Frame) => {
+    viewerRef.current?.setFrame(f)
+    setFrameState(f)
+  }
+  const setLight = (s: Partial<LightSettings>) => {
+    viewerRef.current?.setLight(s)
+    setLightState((l) => ({ ...l, ...s }))
+  }
+
+  const actions = useRef({ reset, chooseFrame, compare, load, notify })
+  actions.current = { reset, chooseFrame, compare, load, notify }
+
+  // ----- keyboard, focus, popovers, drag & drop -----
+  useEffect(() => {
+    const modalOpen = () => (document.getElementById('modal') as HTMLDialogElement | null)?.open === true
+    const down = (e: KeyboardEvent) => {
+      if (modalOpen() || !viewerRef.current) return
+      if (e.key === 'Escape') {
+        if (latest.current.expanded) setExpanded(false)
+        setPopover(null)
+      }
+      if ((e.target as Element | null)?.matches?.('input,select,textarea')) return
+      if (e.code === 'Space') {
+        e.preventDefault()
+        actions.current.compare(true)
+      }
+      if (e.repeat) return
+      if (e.key === 'r' || e.key === 'R') actions.current.reset()
+      if (['1', '2', '3'].includes(e.key)) actions.current.chooseFrame(FRAMES[+e.key - 1]!)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Space') actions.current.compare(false)
+    }
+    const blur = () => actions.current.compare(false)
+    const pointer = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.('.popover,#light,#outfit')) setPopover(null)
+    }
+    const over = (e: DragEvent) => e.preventDefault()
+    const drop = (e: DragEvent) => {
+      e.preventDefault()
+      const f = e.dataTransfer?.files[0]
+      if (f && f.name.toLowerCase().endsWith('.vrm')) void actions.current.load(fileSource(f), f)
+      else actions.current.notify('Drop a .vrm file to open a model.')
+    }
+    document.addEventListener('keydown', down)
+    document.addEventListener('keyup', up)
+    document.addEventListener('pointerdown', pointer)
+    window.addEventListener('blur', blur)
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      document.removeEventListener('keydown', down)
+      document.removeEventListener('keyup', up)
+      document.removeEventListener('pointerdown', pointer)
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
+
+  // ----- saved presets -----
+  const openNameDialog = (title: string, initial: string, entry: SavedPreset, act: (name: string) => void) => {
+    const v = viewerRef.current
+    if (!v) return
+    const src = v.thumbnail('draft', scaled(entry.weights, entry.intensity), entry.gaze, entry.opening)
+    v.forgetThumbnail('draft')
+    const inputRef: { current: HTMLInputElement | null } = { current: null }
+    setDialog({
+      title,
+      ok: 'Save',
+      content: <NameFields src={src} initial={initial} inputRef={inputRef} />,
+      onConfirm: () => {
+        const input = inputRef.current
+        if (!input) return false
+        const value = input.value.trim()
+        if (!value || nameTaken(savedRef.current, value, entry)) {
+          input.setCustomValidity('Enter a unique name.')
+          input.reportValidity()
+          return false
+        }
+        act(value)
+      },
+    })
+  }
+
+  const savePreset = () => {
+    const s = labRef.current
+    const entry = sanitize({ name: 'New preset', weights: s.weights, intensity: s.intensity, gaze: s.gaze, track: s.track, opening: s.opening, smileVersion: 2 })
+    openNameDialog('Save preset', '', entry, (name) => {
+      const list = [...savedRef.current, { ...entry, name }]
+      setSaved(list)
+      notify(writeStore(list) ? 'Saved “' + name + '”' : 'Saved for this tab only. Export a copy.')
+      dispatch({ type: 'currentSaved', name })
+      showTab('saved')
+    })
+  }
+
+  const applySaved = (item: SavedPreset) => {
+    choose('saved:' + JSON.stringify(item), item.weights, item.gaze, item.intensity, item.track, item.opening)
+    dispatch({ type: 'currentSaved', name: item.name })
+  }
+  const renameSaved = (item: SavedPreset) =>
+    openNameDialog('Rename preset', item.name, item, (name) => {
+      if (item.name === labRef.current.currentSaved) dispatch({ type: 'currentSaved', name })
+      const list = savedRef.current.map((s) => (s === item ? { ...s, name } : s))
+      setSaved(list)
+      writeStore(list)
+    })
+  const deleteSaved = (item: SavedPreset) =>
+    setDialog({
+      title: 'Delete preset?',
+      body: 'Remove “' + item.name + '” from this browser?',
+      ok: 'Delete',
+      onConfirm: () => {
+        const list = savedRef.current.filter((s) => s !== item)
+        setSaved(list)
+        writeStore(list)
+        viewerRef.current?.forgetThumbnail('saved:' + JSON.stringify(item))
+      },
+    })
+
+  const exportPresets = () =>
+    download(
+      new Blob([exportJson(rose ? CHARACTER.exportName : model.title, savedRef.current)], { type: 'application/json' }),
+      'RoseQuartz-Presets.json',
+    )
+  const importPresets = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try {
+      if (f.size > MAX_IMPORT_BYTES) throw Error('Too large')
+      const rows = parseImport(await f.text())
+      if (!rows.every((item) => Object.keys(item.weights).every(valid))) return notify('Some morphs are unavailable on this model.')
+      const { saved: list, added } = mergeImported(savedRef.current, rows)
+      setSaved(list)
+      notify(writeStore(list) ? 'Imported ' + added + ' new presets' : 'Imported for this tab only.')
+    } catch {
+      notify('Choose a valid Expression Lab JSON file.')
+    }
+  }
+
+  const showHelp = () =>
+    setDialog({ title: 'Playground controls', content: <HelpContent cpu={!!viewerRef.current?.cpu} title={model.title} morphs={info?.names.length ?? 0} notify={notify} /> })
+
+  const snapshot = () =>
+    viewerRef.current?.snapshot().toBlob((blob) => {
+      if (blob) download(blob, 'RoseQuartz-' + model.key + '-' + Date.now() + '.png')
+    })
+
+  const onViewer = useCallback((v: Viewer | null) => setViewer(v), [])
+  const onStartError = useCallback((msg: string) => setStartError(msg), [])
+
+  const outfitLabel = model.key === 'local' ? model.title : (outfitById(model.key)?.label ?? outfitById(DEFAULT_OUTFIT)!.label)
+
+  return (
+    <>
+      <header>
+        <div className="brand">
+          <img src={gem} alt="" />
+          RoseQuartz
+        </div>
+        <span className="divider"></span>
+        <span className="subbrand">Character Playground</span>
+        <div className="tools">
+          <button className="iconBtn" title="Controls & shortcuts" id="help" onClick={showHelp}>
+            <Icon name="help" />
+          </button>
+          <button className="btn white" id="open" title="Load local VRM" disabled={busy} onClick={() => modelInput.current?.click()}>
+            <Icon name="upload" />
+            <span>Open VRM</span>
+          </button>
+          <button className="btn primary" id="shot" title="Save PNG snapshot" disabled={busy} onClick={snapshot}>
+            <Icon name="camera" />
+            <span>Snapshot</span>
+          </button>
+        </div>
+        <input
+          hidden
+          id="modelInput"
+          type="file"
+          accept=".vrm,.VRM"
+          ref={modelInput}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void load(fileSource(f), f)
+          }}
+        />
+      </header>
+      <main>
+        <Stage
+          forceCpu={params.get('renderer') === 'cpu'}
+          onViewer={onViewer}
+          onStartError={onStartError}
+          startError={startError}
+          busy={busy}
+          outfitLabel={outfitLabel}
+          modelKey={model.key}
+          localFile={localFile}
+          popover={popover}
+          setPopover={setPopover}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          frame={frame}
+          chooseFrame={chooseFrame}
+          light={light}
+          setLight={setLight}
+          viewer={viewer}
+          overlay={overlay}
+          chooseOutfit={(id: OutfitId) => {
+            setPopover(null)
+            if (id !== model.key) void load(outfitSource(id))
+          }}
+          chooseLocal={() => {
+            setPopover(null)
+            if (model.key !== 'local' && localFile) void load(fileSource(localFile), localFile)
+          }}
+        />
+        <aside inert={busy}>
+          <div className="title">
+            <h1>
+              <i>
+                <Icon name="spark" />
+              </i>
+              Expression Lab
+            </h1>
+            <button className="textBtn" id="reset" title="Reset expression and gaze" onClick={reset}>
+              <Icon name="undo" />
+              Reset
+            </button>
+          </div>
+          <nav id="tabs">
+            {(['presets', 'morphs', 'gaze', 'saved'] as const).map((p) => (
+              <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={() => showTab(p)}>
+                {p === 'saved' ? <Icon name="bookmark" /> : null}
+                {p[0]!.toUpperCase() + p.slice(1)}
+              </button>
+            ))}
+          </nav>
+          <div id="scroll" ref={scrollRef}>
+            <PresetsPanel
+              hidden={panel !== 'presets'}
+              viewer={viewer}
+              info={info}
+              modelRev={modelRev}
+              lab={lab}
+              cardSet={cardSet}
+              setCardSet={setCardSet}
+              valid={valid}
+              kf={kf}
+              choose={choose}
+              edit={edit}
+              dispatch={dispatch}
+            />
+            <MorphsPanel
+              hidden={panel !== 'morphs'}
+              info={info}
+              lab={lab}
+              group={group}
+              setGroup={setGroup}
+              search={search}
+              setSearch={setSearch}
+              edit={edit}
+              onIntensity={() => {
+                showTab('presets')
+                requestAnimationFrame(() => {
+                  const mix = document.getElementById('mix')
+                  mix?.querySelector('input')?.focus()
+                  mix?.scrollIntoView({ block: 'center' })
+                })
+              }}
+              onSplit={() => {
+                dispatch({ type: 'split' })
+                setGroup('Active')
+                setSearch('')
+                notify('Separated brows, eyes and mouth')
+              }}
+              onClear={() => dispatch({ type: 'clear' })}
+            />
+            <GazePanel
+              hidden={panel !== 'gaze'}
+              info={info}
+              lab={lab}
+              auto={auto}
+              valid={valid}
+              kf={kf}
+              edit={edit}
+              setGaze={setGaze}
+              setTrack={(on) => dispatch({ type: 'track', on })}
+              setAuto={(on) => {
+                setAutoState(on)
+                if (viewerRef.current) {
+                  viewerRef.current.auto = on
+                  viewerRef.current.invalidate()
+                }
+              }}
+            />
+            <SavedPanel
+              hidden={panel !== 'saved'}
+              viewer={viewer}
+              modelRev={modelRev}
+              saved={saved}
+              currentSaved={lab.currentSaved}
+              storeWarning={storeWarning}
+              scrollRoot={scrollRef}
+              onApply={applySaved}
+              onRename={renameSaved}
+              onDelete={deleteSaved}
+              onImport={() => jsonInput.current?.click()}
+              onExport={exportPresets}
+              jsonInput={<input type="file" accept=".json" hidden id="jsonInput" ref={jsonInput} onChange={importPresets} />}
+            />
+          </div>
+          <footer>
+            <button
+              className={'btn white' + (comparing ? ' held' : '')}
+              id="compare"
+              title="Hold to preview neutral · Space"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                compare(true)
+              }}
+              onLostPointerCapture={() => compare(false)}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <Icon name="compare" />
+              {comparing ? 'Neutral' : 'Compare'}
+            </button>
+            <button className="btn primary" id="save" onClick={savePreset}>
+              <Icon name="bookmarkAdd" />
+              Save preset
+            </button>
+          </footer>
+        </aside>
+      </main>
+      <Modal spec={dialog} onClose={() => setDialog(null)} />
+      <div id="toast" role="status" hidden={!toast}>
+        {toast}
+      </div>
+    </>
+  )
+}
+
+function NameFields({ src, initial, inputRef }: { src: string; initial: string; inputRef: { current: HTMLInputElement | null } }) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    inputRef.current = ref.current
+    ref.current?.focus()
+    ref.current?.select()
+  }, [inputRef])
+  return (
+    <>
+      <img className="savePreview" alt="Expression preview" src={src} />
+      <input
+        ref={ref}
+        placeholder="Preset name"
+        aria-label="Preset name"
+        required
+        maxLength={60}
+        defaultValue={initial}
+        onInput={(e) => e.currentTarget.setCustomValidity('')}
+      />
+    </>
+  )
+}

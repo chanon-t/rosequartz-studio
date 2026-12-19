@@ -1,0 +1,27 @@
+# dependencies and build output
+node_modules/
+dist/
+dist-offline/
+.offline-build/
+*.tsbuildinfo
+
+# private reference inputs (never commit)
+reference/
+*.zip
+RoseQuartz-Playground-Smile*.html
+
+# private model files (rehydrate with `npm run setup`)
+public/characters/**/*.vrm
+*.vrm
+*.VRM
+
+# research, screenshots, test artefacts
+.research/
+test-results/
+artifacts/
+screenshots/
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
