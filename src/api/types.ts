@@ -314,3 +314,56 @@ export interface AuthProfile {
   /** null while the backend runs with authentication disabled. */
   expiresAt: string | null
 }
+
+// ----- Broadcast output (src/modules/broadcast; broadcast token, not the operator login) -----
+
+/** What a broadcast output may see of a session: rendering data only. */
+export interface BroadcastSession {
+  _id: string
+  characterId: string
+  mode: SessionMode
+  engine: SessionEngine
+  eventSource: EventSource
+  configuration: SessionConfiguration
+  characterSnapshot: Pick<CharacterSnapshot, 'name' | 'avatarId' | 'visual'>
+  status: SessionStatus
+  startedAt: string
+  endedAt?: string
+}
+
+/** A response as playback needs it (the operator view adds trigger events, metrics, errors). */
+export type PlayableResponse = Omit<LiveResponse, 'triggerEventIds' | 'metrics' | 'error'>
+
+/** The state both views share; SessionState (operator) and BroadcastState both satisfy it. */
+export interface LiveState {
+  session: BroadcastSession
+  currentResponse: PlayableResponse | null
+}
+
+export interface BroadcastState extends LiveState {
+  currentResponse: PlayableResponse | null
+}
+
+export type BroadcastDenialReason = 'invalid' | 'expired' | 'revoked' | 'session_ended' | 'wrong_session'
+
+export interface IssuedBroadcastAccess {
+  sessionId: string
+  /** Returned only when issued or rotated; the backend keeps a hash. */
+  token: string
+  createdAt: string
+  expiresAt: string
+}
+
+export interface BroadcastAccessStatus {
+  sessionId: string
+  access: { active: boolean; createdAt: string | null; expiresAt: string | null; lastUsedAt: string | null }
+  /** Whether a broadcast output currently owns playback (holds an unexpired lease). */
+  playback: { connected: boolean; since: string | null; renewedAt: string | null; expiresAt: string | null }
+}
+
+export interface PlaybackClaim {
+  role: 'owner' | 'follower'
+  leaseId: string | null
+  leaseExpiresAt: string | null
+  leaseTtlMs: number
+}

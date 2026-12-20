@@ -5,6 +5,8 @@
 import type {
   AckStatus,
   AuthProfile,
+  BroadcastAccessStatus,
+  IssuedBroadcastAccess,
   LoginResult,
   AssetDownload,
   AssetRef,
@@ -178,6 +180,11 @@ export const api = {
   connector: (id: string) => json<ConnectorStatus>(sessionPath(id) + '/connector'),
   disconnectConnector: (id: string) => json<ConnectorStatus>(sessionPath(id) + '/connector/disconnect', { method: 'POST' }),
   reconnectConnector: (id: string) => json<ConnectorStatus>(sessionPath(id) + '/connector/reconnect', { method: 'POST' }),
+  // Broadcast access of a live session (operator side; the output uses src/api/broadcast.ts)
+  broadcastAccess: (id: string) => json<BroadcastAccessStatus>(sessionPath(id) + '/broadcast-access', { cache: 'no-store' }),
+  issueBroadcastAccess: (id: string) => json<IssuedBroadcastAccess>(sessionPath(id) + '/broadcast-access', { method: 'POST' }),
+  rotateBroadcastAccess: (id: string) => json<IssuedBroadcastAccess>(sessionPath(id) + '/broadcast-access/rotate', { method: 'POST' }),
+  revokeBroadcastAccess: (id: string) => json<BroadcastAccessStatus['access']>(sessionPath(id) + '/broadcast-access/revoke', { method: 'POST' }),
   /** Generated speech for a response (API-relative URL from the response). */
   audio: async (url: string, signal?: AbortSignal): Promise<Blob> => (await send(url, { signal, cache: 'no-store' })).blob(),
 }

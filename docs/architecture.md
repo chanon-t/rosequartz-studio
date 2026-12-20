@@ -31,7 +31,7 @@ mirrors them. The Studio renders, stages, generates mock audience events and per
   browser closes) with an expiry timer. `withAuth`/`apiFetch` add `Authorization: Bearer` only to backend URLs
   (`API_BASE` or API-relative paths), never to signed GCS URLs. Any 401 from the backend clears the token. A
   `BroadcastChannel` carries sign-out to the other Studio windows.
-- `AuthGate` wraps every route, the output included. On load it calls `GET /v1/auth/me`: 200 with
+- `AuthGate` wraps every Studio route (not the broadcast output, which uses a broadcast token; see below). On load it calls `GET /v1/auth/me`: 200 with
   `authEnabled: false` skips the login page; a 401 shows it. Nothing behind the gate is mounted while signed out:
   no avatar runtime, session client or playback owner. Signing in mounts the page once; token checks never remount
   it, so speech is never restarted and no second owner appears. When the backend is unreachable at start-up, a
@@ -148,29 +148,42 @@ the session setup, event feed and inspector). Only the event source differs: a l
 `connector` (state, safe error code, retry, counters), shown independently of the response status, with the backend's
 disconnect and reconnect routes.
 
-**One playback owner.** The backend accepts repeated acknowledgements, so it cannot tell two players apart; the
-Studio designates exactly one owner per session:
+**Broadcast access.** The output runs inside TikTok LIVE Studio, OBS or a separate browser, so it cannot use the
+operator's sign-in. Live Studio's **Broadcast output** panel (`src/pages/live/BroadcastAccessPanel.tsx`) issues a
+session-scoped broadcast token right after the live session starts (`POST /sessions/:id/broadcast-access`; also
+regenerate and revoke) and builds `#/output?session=ID&token=rqb_…`. The full URL is kept in the operator tab's
+`sessionStorage`, so it can be copied again without rotating; the backend stores only a hash. The panel polls the
+access and playback-lease status (*Output connected*). Opening the output uses `noopener`, so it inherits nothing
+from the operator tab.
 
-| Session | Owner (plays audio, drives lip sync, acknowledges) | Followers |
+`src/api/broadcast.ts` reads the token from the fragment once, keeps it in `sessionStorage` for reloads and strips it
+from the address bar. Its client sends the token only as `Authorization: Bearer` and only to
+`/v1/broadcast/sessions/<id>/…` (signed GCS URLs get no header; other API paths are refused locally). A 401/403 with
+`reason` (`revoked`, `expired`, `session_ended`, `invalid`, `wrong_session`) shows a standby message; the output never
+shows the operator login. `BackendLiveSession` takes a `LiveTransport` (operator API or broadcast client) and the asset
+registry an `AssetSource`, so the output reuses the same session, playback and asset code.
+
+**One playback owner, decided by the backend.** Separate apps and browsers cannot coordinate locally, so each session
+has a server-side playback lease:
+
+| Session | Owner (plays audio, drives lip sync, acknowledges) | Others |
 | --- | --- | --- |
-| Test (Live Simulation) | the Live Simulation tab | none |
-| Live (Live Studio) | the broadcast output (`#/output`) | Live Studio (muted monitor); extra output windows in the same browser |
+| Test (Live Simulation) | the Live Simulation tab (operator acknowledgements) | none |
+| Live (Live Studio) | the broadcast output holding the session's lease | other outputs (silent mirrors); Live Studio (muted monitor) |
 
-- What goes on air carries its own audio, so speech and lip sync are in step in the captured output window.
+- Every output claims the lease on load and every 5 s (`POST …/playback/claim`). The holder renews it; the others
+  mirror and take over only when it has expired (15 s) or was released (page closed, token rotated or revoked).
+  Claims and releases of one page run in sequence, so a reload releases before it claims again.
+- Only the holder acknowledges (`…/responses/:id/ack` with its `leaseId`); the backend rejects anyone else, and
+  rejects operator acknowledgements for live sessions.
 - A follower (`ResponsePlayback` with `role: 'follower'`) performs only a response the owner has already started
   (`playing`), with a muted copy of the audio for lip sync (volume is applied after the analyser), and never
-  acknowledges. Opening, closing or reloading Live Studio therefore never duplicates or resets speech, and Live
-  Studio can rejoin a running live session. Leaving the page detaches; only **End** ends the session.
-- Output windows in one browser elect the owner with a Web Lock (`OUTPUT_LOCK`); the others mirror silently and take
-  over if the owner closes. Separate browsers (or a browser source) do not share locks: use one output per session.
-- The output is behind the same sign-in as the Studio. **Open output window** copies the tab's `sessionStorage`, so it
-  starts signed in; elsewhere it shows the login page first and mounts nothing until the operator signs in. Its URL
-  never carries a token. A scoped output token for unattended browser sources is a possible later addition.
-- The owner recovers from its own reload: a response already `playing` that it never started is acknowledged
-  `failed` (`playback_interrupted`), so the session continues instead of hitting the acknowledgement timeout.
-- The output polls `GET /sessions?mode=live` while on standby, stages the session's visual snapshot (camera,
-  pose, aspect ratio from the session) before following its SSE stream, and returns to standby when it ends. Light
-  and caption settings travel in the output URL, since another browser or a browser source has its own storage.
+  acknowledges. Opening, closing or reloading Live Studio therefore never duplicates or resets speech.
+- A new owner (takeover, reload, rotation) acknowledges a response that is already `playing` but that it never started
+  as `failed` (`playback_interrupted`) instead of replaying it; response IDs are deduplicated as before.
+- The output follows exactly the session in its URL: it stages the session's visual snapshot (camera, pose, aspect
+  ratio) before following its SSE stream, and shows “The live session has ended.” afterwards. Light and caption
+  settings travel in the URL, since a streaming app's browser has its own storage.
 - If a response stays `ready` for 8 s, Live Studio warns that no output is playing responses (the backend fails the
   session after two minutes without an acknowledgement).
 

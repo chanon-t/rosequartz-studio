@@ -8,7 +8,7 @@ import { api, ApiError, errorMessage } from '../api/client.ts'
 import type { Session } from '../api/types.ts'
 import { navigate, setLeaveGuard } from '../app/router.ts'
 import { giftByName } from '../data/live/mock.ts'
-import { BackendLiveSession, type LiveSnapshot } from '../live/BackendLiveSession.ts'
+import { BackendLiveSession, operatorTransport, type LiveSnapshot } from '../live/BackendLiveSession.ts'
 import { createLiveRuntime, type AvatarStatus, type LiveRuntime } from '../live/createLiveRuntime.ts'
 import type { LiveEventInput, LiveEventOrigin } from '../live/events.ts'
 import { AutoEventSource, ManualEventSource } from '../live/mockSources.ts'
@@ -198,7 +198,7 @@ export function LiveSimulationPage() {
         throw e
       }
       // 4. Follow the session and open the mock event sources.
-      const ls = new BackendLiveSession(s, { playback: (ports) => live.playback(ports), error: notify, giftValue: (n) => giftByName(n).value })
+      const ls = new BackendLiveSession(s, { transport: operatorTransport, playback: (ports) => live.playback(ports), error: notify, giftValue: (n) => giftByName(n).value })
       sessionRef.current = ls
       setSession(ls)
       ls.connect()

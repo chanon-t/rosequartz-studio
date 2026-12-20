@@ -62,15 +62,14 @@ function Page({ route }: { route: Route }): ReactNode {
 
 export function App() {
   const route = useRoute()
-  // The broadcast output is a separate, clean page with its own runtime (captured as a window
-  // or browser source). It shows the login page only until the operator has signed in.
+  // The broadcast output is a separate, clean page with its own runtime, added to TikTok LIVE
+  // Studio or OBS. It uses its session's broadcast token, never the operator login, so it has
+  // no sign-in screen.
   if (route === 'output')
     return (
-      <AuthGate quiet>
-        <RuntimeProvider>
-          <BroadcastOutputPage />
-        </RuntimeProvider>
-      </AuthGate>
+      <RuntimeProvider>
+        <BroadcastOutputPage />
+      </RuntimeProvider>
     )
   return (
     <AuthGate>
@@ -80,7 +79,7 @@ export function App() {
 }
 
 function signOut() {
-  if (confirm('Sign out of RoseQuartz Studio? Broadcast output windows opened from this Studio are signed out too; a running live session keeps running on the backend.')) auth.signOut()
+  if (confirm('Sign out of RoseQuartz Studio? A running live session keeps running on the backend, and broadcast outputs keep playing.')) auth.signOut()
 }
 
 function Shell({ route }: { route: Route }) {

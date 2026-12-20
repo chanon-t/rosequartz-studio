@@ -9,7 +9,7 @@
 // Framework independent.
 import { api, ApiError, errorMessage } from '../api/client.ts'
 import { AuthEventStream } from '../api/sse.ts'
-import type { AckStatus, LiveEvent, LiveResponse, Session, SessionState } from '../api/types.ts'
+import type { AckStatus, LiveEvent, LiveResponse, LiveState, SessionState } from '../api/types.ts'
 import { toEventInput, type LiveEventInput, type LiveEventOrigin } from './events.ts'
 import type { PlaybackSessionPorts } from './createLiveRuntime.ts'
 import type { PlaybackStatus, ResponsePlayback } from './responsePlayback.ts'
@@ -21,9 +21,10 @@ export interface SentEvent {
   origin: LiveEventOrigin
 }
 
-export interface LiveSnapshot {
-  session: Session
-  state: SessionState | null
+/** `T` is the state the transport delivers: SessionState (operator) or BroadcastState. */
+export interface LiveSnapshot<T extends LiveState = SessionState> {
+  session: T['session']
+  state: T | null
   connection: Connection
   /** Recent events, newest last (backend status included). */
   events: LiveEvent[]
@@ -52,7 +53,25 @@ export interface LiveSessionOptions {
   feed?: boolean
 }
 
-export interface LiveSessionDeps {
+/** How the session is followed and acknowledged: with the operator login or a broadcast token. */
+export interface LiveTransport<T extends LiveState> {
+  state(id: string, signal?: AbortSignal): Promise<T>
+  stream(id: string): AuthEventStream
+  audio(url: string, signal?: AbortSignal): Promise<Blob>
+  ack(id: string, responseId: string, status: AckStatus, reason?: string): Promise<unknown>
+}
+
+/** The operator Studio (Live Simulation, Live Studio). */
+export const operatorTransport: LiveTransport<SessionState> = {
+  state: (id, signal) => api.state(id, signal),
+  // Authenticated fetch-based stream (EventSource cannot send the Authorization header).
+  stream: (id) => new AuthEventStream(api.streamUrl(id)),
+  audio: (url, signal) => api.audio(url, signal),
+  ack: (id, rid, status, reason) => api.ack(id, rid, status, reason),
+}
+
+export interface LiveSessionDeps<T extends LiveState = SessionState> {
+  transport: LiveTransport<T>
   playback(ports: PlaybackSessionPorts): ResponsePlayback
   error(message: string): void
   /** Coin value of a mock gift (for the operator's tally only). */
@@ -63,10 +82,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const FEED_EVENTS = 60
 const FEED_RESPONSES = 20
 
-export class BackendLiveSession {
+export class BackendLiveSession<T extends LiveState = SessionState> {
   readonly id: string
-  private session: Session
-  private state: SessionState | null = null
+  private session: T['session']
+  private state: T | null = null
   private connection: Connection = 'connecting'
   private events: LiveEvent[] = []
   private responses: LiveResponse[] = []
@@ -82,19 +101,19 @@ export class BackendLiveSession {
   private feedAgain = false
   private reconcileTimer: ReturnType<typeof setTimeout> | null = null
   private failures = 0
-  private listeners = new Set<(s: LiveSnapshot) => void>()
+  private listeners = new Set<(s: LiveSnapshot<T>) => void>()
   private closed = false
   readonly playback: ResponsePlayback
-  private readonly deps: LiveSessionDeps
+  private readonly deps: LiveSessionDeps<T>
 
-  constructor(session: Session, deps: LiveSessionDeps, { feed = true }: LiveSessionOptions = {}) {
+  constructor(session: T['session'], deps: LiveSessionDeps<T>, { feed = true }: LiveSessionOptions = {}) {
     this.id = session._id
     this.session = session
     this.deps = deps
     this.feed = feed
     this.playback = deps.playback({
       ack: (rid, status, reason) => this.ack(rid, status, reason),
-      fetchAudio: (url, signal) => api.audio(url, signal),
+      fetchAudio: (url, signal) => deps.transport.audio(url, signal),
       changed: () => this.emit(),
     })
   }
@@ -106,14 +125,13 @@ export class BackendLiveSession {
   /** Open the snapshot stream. */
   connect(): void {
     if (this.closed || this.source) return
-    // Authenticated fetch-based stream (EventSource cannot send the Authorization header).
-    const es = new AuthEventStream(api.streamUrl(this.id))
+    const es = this.deps.transport.stream(this.id)
     this.source = es
     const onSnapshot = (e: MessageEvent<string>) => {
       try {
         this.failures = 0
         this.setConnection('live')
-        this.apply(JSON.parse(e.data) as SessionState)
+        this.apply(JSON.parse(e.data) as T)
       } catch {
         /* malformed frame: the next snapshot replaces it */
       }
@@ -141,7 +159,7 @@ export class BackendLiveSession {
   private async reconcile(): Promise<void> {
     if (this.closed) return
     try {
-      this.apply(await api.state(this.id))
+      this.apply(await this.deps.transport.state(this.id))
       this.failures = 0
       if (this.source?.readyState === AuthEventStream.OPEN) this.setConnection('live')
     } catch (e) {
@@ -152,7 +170,7 @@ export class BackendLiveSession {
     }
   }
 
-  private apply(s: SessionState): void {
+  private apply(s: T): void {
     if (this.closed) return
     this.state = s
     this.session = s.session
@@ -237,7 +255,7 @@ export class BackendLiveSession {
   private async ack(responseId: string, status: AckStatus, reason?: string): Promise<void> {
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
-        await api.ack(this.id, responseId, status, reason)
+        await this.deps.transport.ack(this.id, responseId, status, reason)
         void this.refreshFeed()
         return
       } catch (e) {
@@ -305,7 +323,7 @@ export class BackendLiveSession {
     this.emit()
   }
 
-  subscribe(fn: (s: LiveSnapshot) => void): () => void {
+  subscribe(fn: (s: LiveSnapshot<T>) => void): () => void {
     this.listeners.add(fn)
     fn(this.snapshot())
     return () => this.listeners.delete(fn)
@@ -318,7 +336,7 @@ export class BackendLiveSession {
     for (const fn of this.listeners) fn(s)
   }
 
-  snapshot(): LiveSnapshot {
+  snapshot(): LiveSnapshot<T> {
     return {
       session: this.session,
       state: this.state,

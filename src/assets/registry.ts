@@ -36,24 +36,41 @@ async function sha256Hex(buf: ArrayBuffer): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** Where download links come from: the operator API, or a broadcast output's own session. */
+export interface AssetSource {
+  resolve(ref: AssetRef, signal?: AbortSignal): Promise<AssetDownload>
+  fetch(url: string, init: RequestInit): Promise<Response>
+}
+
+const operatorSource: AssetSource = {
+  resolve: (ref, signal) => api.assetDownload(ref, signal),
+  // Signed GCS URLs are fetched without the operator token; local API paths carry it.
+  fetch: (url, init) => apiFetch(url, init),
+}
+let source: AssetSource = operatorSource
+
+/** The broadcast output loads only its session's assets, with its broadcast token. */
+export function setAssetSource(next: AssetSource | null): void {
+  source = next ?? operatorSource
+}
+
 const expired = (d: AssetDownload) => !!d.expiresAt && Date.parse(d.expiresAt) - Date.now() < EXPIRY_MARGIN_MS
 
 async function download(ref: AssetRef, signal?: AbortSignal): Promise<ArrayBuffer> {
   const label = assetKey(ref)
-  let d = await api.assetDownload(ref, signal)
+  let d = await source.resolve(ref, signal)
   for (let attempt = 0; ; attempt++) {
-    if (expired(d)) d = await api.assetDownload(ref, signal)
+    if (expired(d)) d = await source.resolve(ref, signal)
     let res: Response
     try {
-      // Signed GCS URLs are fetched without the operator token; local API paths carry it.
-      res = await apiFetch(d.url, { signal, cache: 'no-store' })
+      res = await source.fetch(d.url, { signal, cache: 'no-store' })
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') throw e
       throw new ApiError('network', 0, `${label}: the asset download failed (network or storage CORS)`)
     }
     // GCS answers 400/403 for expired or invalid signatures: resolve a new URL once.
     if ((res.status === 400 || res.status === 401 || res.status === 403) && attempt === 0) {
-      d = await api.assetDownload(ref, signal)
+      d = await source.resolve(ref, signal)
       continue
     }
     if (!res.ok) throw new ApiError('http', res.status, `${label}: storage answered HTTP ${res.status}`)

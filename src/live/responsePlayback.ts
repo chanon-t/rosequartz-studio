@@ -16,7 +16,7 @@
 // sync, and never acknowledges. The backend accepts repeated acknowledgements, so it cannot
 // tell owners apart: designating one owner is the Studio's job (see BroadcastOutputPage).
 // Framework independent.
-import type { AckStatus, Emotion, Intent, LiveResponse } from '../api/types.ts'
+import type { AckStatus, Emotion, Intent, PlayableResponse } from '../api/types.ts'
 import type { BehaviorRequest, BehaviorState } from '../engine/behavior/BehaviorController.ts'
 
 export interface PlaybackPorts {
@@ -80,7 +80,7 @@ export interface PlaybackOptions {
 const FOLLOW_GRACE_MS = 1500
 
 interface Active {
-  response: LiveResponse
+  response: PlayableResponse
   mode: 'audio' | 'text' | 'silent' | null
   stage: 'loading' | 'playing'
   loadStarted: number
@@ -119,7 +119,7 @@ export class ResponsePlayback {
   }
 
   /** Feed the latest backend currentResponse (from every snapshot or state fetch). */
-  offer(r: LiveResponse | null): void {
+  offer(r: PlayableResponse | null): void {
     if (this.stopped || !r) return
     if (this.active && this.active.response._id === r._id) return
     if (this.role === 'follower') return this.follow(r)
@@ -135,7 +135,7 @@ export class ResponsePlayback {
   }
 
   /** Follower: mirror the response the owner is playing; a newer one replaces the current. */
-  private follow(r: LiveResponse): void {
+  private follow(r: PlayableResponse): void {
     if (r.status !== 'playing' || this.seen.has(r._id)) return
     const played = r.playedAt ? Date.parse(r.playedAt) : NaN
     const length = r.audio?.durationMs ?? (r.text ? textDurationMs(r.text) : PLAYBACK_LIMITS.reactMs)
@@ -153,7 +153,7 @@ export class ResponsePlayback {
     this.start(r)
   }
 
-  private start(r: LiveResponse): void {
+  private start(r: PlayableResponse): void {
     this.seen.add(r._id)
     const now = this.ports.clock()
     const a: Active = { response: r, mode: null, stage: 'loading', loadStarted: now, started: 0, minMs: 0, sawVoice: false, abort: new AbortController(), acks: Promise.resolve(), ackedPlaying: false }

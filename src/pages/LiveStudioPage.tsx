@@ -2,19 +2,21 @@
 // the backend's read-only connector brings the real audience events into the same session
 // pipeline Live Simulation uses (queue, decisions, responses, acknowledgements).
 //
-// Playback: the broadcast output (#/output, OBS Browser Source) owns playback of live sessions:
-// it plays the speech, drives lip sync and acknowledges. This page is a muted monitor of the
+// Playback: the broadcast output (#/output with the session's Broadcast URL, in TikTok LIVE
+// Studio or OBS) owns playback of live sessions through a backend lease: it plays the speech,
+// drives lip sync and acknowledges. This page is a muted monitor of the
 // same session: its preview mirrors what is on air (behavior, subtitles, lip sync from a silent
 // copy of the audio) and never acknowledges. Because it owns nothing, leaving or reloading this
 // page never interrupts the broadcast, and it rejoins a running live session on return.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorMessage } from '../api/client.ts'
 import type { ConnectorStatus, Session } from '../api/types.ts'
-import { BackendLiveSession, type LiveSnapshot } from '../live/BackendLiveSession.ts'
+import { BackendLiveSession, operatorTransport, type LiveSnapshot } from '../live/BackendLiveSession.ts'
 import type { LiveEventOrigin } from '../live/events.ts'
 import { canDisconnect, canReconnect, CONNECTOR_STATE, connectorErrorText } from '../live/connector.ts'
 import { createLiveRuntime, type AvatarStatus, type LiveRuntime } from '../live/createLiveRuntime.ts'
-import { checkTikTokUsername, OUTPUT_STALL_MS, outputUrl } from '../live/output.ts'
+import { checkTikTokUsername, OUTPUT_STALL_MS, outputQuery } from '../live/output.ts'
+import { BroadcastAccessPanel, BroadcastSetupNote } from './live/BroadcastAccessPanel.tsx'
 import { Icon } from '../playground/Icon.tsx'
 import { LoadingVeil, RuntimeSlot, useRuntime } from '../runtime/RuntimeContext.tsx'
 import { catalog as catalogStore } from '../studio/catalog.ts'
@@ -140,7 +142,7 @@ export function LiveStudioPage() {
   const monitor = useCallback(
     (s: Session) => {
       if (!live) return null
-      const ls = new BackendLiveSession(s, { playback: (ports) => live.playback(ports, { role: 'follower' }), error: notify, giftValue: () => 0 })
+      const ls = new BackendLiveSession(s, { transport: operatorTransport, playback: (ports) => live.playback(ports, { role: 'follower' }), error: notify, giftValue: () => 0 })
       sessionRef.current = ls
       setSession(ls)
       ls.connect()
@@ -265,7 +267,7 @@ export function LiveStudioPage() {
   const canStart = !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && liveEnabled && !user.problem && !starting
   const startedAt = snap ? Date.parse(snap.session.startedAt) : 0
   const stalled = !!current && current.status === 'ready' && !!current.readyAt && Date.now() - Date.parse(current.readyAt) > OUTPUT_STALL_MS
-  const url = outputUrl({ light, captions: true, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
+  const display = outputQuery({ light, captions: true, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
 
   return (
     <div className={'liveGrid' + (inspector && running ? ' withInspector' : '')}>
@@ -382,7 +384,7 @@ export function LiveStudioPage() {
               </div>
             ) : null}
             {connector ? <ConnectorPanel session={snap.session} c={connector} notify={notify} /> : null}
-            <OutputPanel url={url} stalled={stalled} performing={(stats?.responses.completed ?? 0) + (stats?.responses.playing ?? 0) + (stats?.responses.failed ?? 0) > 0} />
+            <BroadcastAccessPanel sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} />
             <EventFeed events={snap.events} start={startedAt} origins={NO_ORIGINS} empty="Real TikTok events appear here once the connector is connected and viewers interact." />
           </>
         ) : (
@@ -415,7 +417,9 @@ export function LiveStudioPage() {
                 audience="tiktok"
                 header={<AccountSection value={tiktokUsername} problem={tiktokUsername ? user.problem : ''} disabled={!!starting} />}
               >
-                <OutputPanel url={url} setup />
+                <Section title="Broadcast output">
+                  <BroadcastSetupNote />
+                </Section>
               </SessionSetup>
             ) : catalog.status === 'ready' ? (
               <p className="note pad">No active characters in the backend catalog.</p>
@@ -534,53 +538,3 @@ function ConnectorPanel({ session, c, notify }: { session: Session; c: Connector
   )
 }
 
-function OutputPanel({ url, setup, stalled, performing }: { url: string; setup?: boolean; stalled?: boolean; performing?: boolean }) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    } catch {
-      globalThis.prompt('Copy the broadcast output URL', url)
-    }
-  }
-  const open = () => globalThis.open(url, 'rosequartz-output', 'popup,width=450,height=800')
-  const body = (
-    <>
-      <div className="outputUrl">
-        <code title={url}>{url}</code>
-        <button className="ghostBtn small" onClick={() => void copy()}>
-          {copied ? <Icon name="check" /> : null}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <div className="outputActions">
-        <button className="ghostBtn small" onClick={open}>
-          <Icon name="monitor" />
-          Open output window
-        </button>
-      </div>
-      {stalled ? (
-        <p className="note warn">
-          <Icon name="alert" /> A response is waiting for the broadcast output. Click Open output window (and sign in there if asked); without it the backend ends the session after two minutes.
-        </p>
-      ) : setup ? (
-        <p className="note">Open the output window, then capture that window and its audio in TikTok LIVE Studio. It opens already signed in; pasted into another browser or a browser source, it asks you to sign in first. The output plays the speech; this page stays muted. Use one output per session.</p>
-      ) : performing ? (
-        <p className="note">The output is playing responses.</p>
-      ) : (
-        <p className="note">The output plays the speech and acknowledges each response; keep it open while live.</p>
-      )}
-    </>
-  )
-  if (setup) return <Section title="Broadcast output">{body}</Section>
-  return (
-    <section className="outputPanel">
-      <div className="feedHead">
-        <h3>Broadcast output</h3>
-      </div>
-      <div className="outputPanelBody">{body}</div>
-    </section>
-  )
-}

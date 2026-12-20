@@ -1,9 +1,9 @@
-// Broadcast output: the clean program view for OBS (Browser Source) at #/output.
+// Broadcast output: the clean program view at #/output, added to TikTok LIVE Studio (Link
+// source) or OBS (Browser Source) with a session-scoped broadcast URL from Live Studio.
 //
 // The output is the playback owner of live sessions: what goes on air must carry the speech and
-// its lip sync in the same page, and OBS captures a Browser Source's audio directly. The Live
-// Studio page is then a muted monitor. Output settings travel in the URL (an OBS source has its
-// own storage), so the operator copies the URL from Live Studio once.
+// its lip sync in the same page. The Live Studio page is a muted monitor. Output settings travel
+// in the URL (a streaming app's browser has its own storage).
 import { DEFAULT_LIGHT, type LightSettings } from '../engine/types.ts'
 import type { OutputAspect } from '../studio/session.ts'
 
@@ -14,11 +14,8 @@ export interface OutputParams {
   aspect: OutputAspect
 }
 
-/** Held by the window that owns playback; other output windows in this browser only mirror. */
-export const OUTPUT_LOCK = 'rosequartz.output.playback-owner'
-
-/** How often the output looks for an active live session while on standby. */
-export const OUTPUT_POLL_MS = 2500
+/** How often an output renews (owner) or retries (mirror) its playback lease claim. */
+export const LEASE_RENEW_MS = 5000
 
 /** A ready response not picked up by any output within this time is reported in Live Studio. */
 export const OUTPUT_STALL_MS = 8000
@@ -42,13 +39,18 @@ export function parseOutputParams(hash: string = globalThis.location?.hash ?? ''
   }
 }
 
-/** Absolute URL of the output page for these settings (this Studio's origin and path). */
-export function outputUrl(p: OutputParams, base: string = globalThis.location?.href ?? ''): string {
+/** Display settings as an output query string (light, captions, aspect). */
+export function outputQuery(p: OutputParams): string {
   const q = new URLSearchParams()
   q.set('light', [p.light.theme, Math.round(p.light.brightness), Math.round(p.light.angle)].join(','))
   if (!p.captions) q.set('captions', '0')
   if (p.aspect !== '9:16') q.set('aspect', p.aspect)
-  return base.replace(/#.*$/, '') + '#/output?' + q.toString()
+  return q.toString()
+}
+
+/** Absolute URL of the output page for these settings (this Studio's origin and path). */
+export function outputUrl(p: OutputParams, base: string = globalThis.location?.href ?? ''): string {
+  return base.replace(/#.*$/, '') + '#/output?' + outputQuery(p)
 }
 
 /** Normalize a TikTok username like the backend; returns an operator-facing problem or the name. */

@@ -447,7 +447,7 @@ dialog#modal form > input { background: #0f0d12; color: var(--text); border-colo
 .monitorNote svg { width: 15px; height: 15px; }
 .notice.rejoined { margin-top: 16px; }
 
-/* ----- Broadcast output (#/output, OBS Browser Source) ----- */
+/* ----- Broadcast output (#/output: TikTok LIVE Studio Link source, OBS Browser Source) ----- */
 html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 .outputPage { position: fixed; inset: 0; background: #000; }
 .outputPage .programArea { inset: 0; }

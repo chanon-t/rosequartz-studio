@@ -14,7 +14,7 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Playground** (`#/playground`) | The approved labs: expressions, morphs, gaze, motion, animation, lip sync, behavior, presets |
 | **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
 | **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
-| **Broadcast output** (`#/output`) | Clean program to capture in TikTok LIVE Studio: scene, avatar, camera, subtitles and speech |
+| **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera, subtitles and speech |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
@@ -43,12 +43,12 @@ Every page, the broadcast output included, opens with a login page when the back
 authentication (`AUTH_ENABLED=true`, the default; see the backend's README for `AUTH_USERNAME`,
 `AUTH_PASSWORD_HASH` and `AUTH_JWT_SECRET`). There is one operator account and no registration.
 
-- The access token is kept in `sessionStorage`: it survives reloads of the same tab and is copied
-  into the output window opened with **Open output window**, but not into new tabs or a restarted
-  browser. It is never put in a URL, including the broadcast output link.
+- The access token is kept in `sessionStorage`: it survives reloads of the same tab, but not new
+  tabs or a restarted browser. It is never put in a URL.
 - When the token expires (12 hours by default) or the backend answers 401, the Studio returns to
-  the login page. **Sign out** (bottom of the navigation) also signs out output windows opened from
-  that Studio. A running live session keeps running on the backend; sign in again to rejoin it.
+  the login page. **Sign out** is at the bottom of the navigation. A running live session and its
+  broadcast output keep running; sign in again to rejoin it.
+- The broadcast output does not use this sign-in: it uses the session's Broadcast URL (below).
 - Requests to the backend carry `Authorization: Bearer …`; signed storage URLs never do. Session
   updates use a fetch-based SSE client because `EventSource` cannot send headers.
 - With a backend running `AUTH_ENABLED=false` (local development only), the Studio skips the login
@@ -142,21 +142,34 @@ Needs the backend's read-only TikTok connector (`TIKTOK_LIVE_ENABLED=true`; see 
 `docs/tiktok.md`). Nothing here logs into TikTok, posts or streams video: start the LIVE in TikTok
 (or OBS) yourself.
 
-1. **Open the output.** In Live Studio, click **Open output window**. It opens signed in (the
-   window shares this tab's sign-in), shows no controls, and plays the speech and acknowledges
-   every response; Live Studio stays muted. Capture that window and its audio in TikTok LIVE
-   Studio (click it once if the browser blocks audio, and keep it visible). The copied output URL
-   contains no token: opened anywhere else (another tab, browser or a browser source), it shows
-   the login page first. Use one output per session.
-2. Start the LIVE in TikTok, then in **Live Studio** enter the account's username, choose the
+1. Start the LIVE in TikTok, then in **Live Studio** enter the account's username, choose the
    character, outfit, voice, scene, camera and **Mock AI** or **Real AI**, and press **Go live**.
    Creating the session does not mean TikTok is connected: the connector panel shows
    *Connecting*, *Connected*, *Reconnecting*, *Disconnected* or *Failed* (with the reason), with
    **Disconnect** and **Reconnect**.
-3. The feed shows real events with their backend status; the header shows duration and the
+2. **Attach the output.** Right after the session starts, the **Broadcast output** panel creates a
+   **Broadcast URL** for it. **Copy** it into TikTok LIVE Studio (*Add source → Link*, 1080 × 1920)
+   or OBS (*Browser Source*, 1080 × 1920, “Control audio via OBS”); **Open output** opens it in a
+   separate window. The output needs no sign-in and shows no controls; it plays the speech, drives
+   lip sync and acknowledges each response, while Live Studio stays muted. Attach it before viewers
+   talk: responses wait for the output, and the backend ends the session if one waits two minutes.
+   The panel shows *Output connected* once an output owns playback. Each session gets a new URL.
+3. **Regenerate** replaces the URL (the old one stops at once; paste the new one) and **Revoke**
+   ends broadcast access; both ask first when an output is attached. The URL can be copied again
+   from this tab without regenerating it.
+4. The feed shows real events with their backend status; the header shows duration and the
    viewers, likes and gifts seen in recorded events. **Inspector** adds the connector counters.
-4. **End** ends the session (the TikTok LIVE itself keeps running). Leaving or reloading Live
-   Studio does not end anything; it rejoins the running live session when you come back.
+5. **End** ends the session (the TikTok LIVE itself keeps running) and its Broadcast URL; the
+   output shows “The live session has ended.” Leaving or reloading Live Studio does not end
+   anything; it rejoins the running live session when you come back.
+
+**Broadcast URL security.** `#/output?session=…&token=rqb_…` carries a session-scoped broadcast
+token, separate from the operator login. It lives in the URL fragment (never sent with the page
+request), is moved to the output's `sessionStorage` and removed from the address bar, and is sent
+only as an `Authorization` header to `/v1/broadcast/sessions/<id>/…`. It can read only that
+session's rendering data, assets and audio, and acknowledge playback; it expires after 12 hours,
+on **Revoke**/**Regenerate**, or when the session ends. Treat the URL like a password while it is
+active: anyone with it can watch the output.
 
 ## Motion Lab: Living Idle (Phase 3.1)
 

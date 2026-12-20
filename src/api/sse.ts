@@ -67,9 +67,12 @@ export class AuthEventStream {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private retryMs = RECONNECT_MS
   readonly url: string
+  private readonly fetcher: (url: string, init: RequestInit) => Promise<Response>
 
-  constructor(url: string) {
+  /** `fetcher` adds the credential: the operator token (default) or a broadcast token. */
+  constructor(url: string, fetcher: (url: string, init: RequestInit) => Promise<Response> = apiFetch) {
     this.url = url
+    this.fetcher = fetcher
     void this.connect()
   }
 
@@ -106,10 +109,10 @@ export class AuthEventStream {
     }
     try {
       armStall()
-      const res = await apiFetch(this.url, { headers: { Accept: 'text/event-stream' }, cache: 'no-store', signal: controller.signal })
+      const res = await this.fetcher(this.url, { headers: { Accept: 'text/event-stream' }, cache: 'no-store', signal: controller.signal })
       if (res.status >= 400 && res.status < 500) {
-        // Like EventSource, a client error ends the stream for good (401 also signs out, in
-        // apiFetch). The owner reconciles through GET /state.
+        // Like EventSource, a client error ends the stream for good (with the operator fetcher a
+        // 401 also signs out). The owner reconciles through GET /state.
         void res.body?.cancel().catch(() => undefined)
         this.fail(true)
         return
