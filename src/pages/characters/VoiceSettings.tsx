@@ -11,6 +11,9 @@ import { Segmented } from '../../ui/controls.tsx'
 
 const SAMPLE_TEXT = 'สวัสดีค่า ยินดีที่ได้เจอนะคะ วันนี้มานั่งคุยกันสบาย ๆ นะคะ'
 const PROVIDER_ORDER: TtsProviderId[] = ['paxa', 'cartesia', 'gemini']
+/** Providers whose voice profiles carry the optional `instruction` (Paxa: the backend adapter
+ *  prefixes it in square brackets; Gemini: style metadata). Sent raw: never prefixed here. */
+const INSTRUCTION_PROVIDERS: ReadonlySet<TtsProviderId> = new Set(['paxa', 'gemini'])
 
 /** Body for PUT /v1/characters/:id: exactly the fields the backend accepts. */
 export function characterInput(c: Character, patch: Partial<CharacterInput> = {}): CharacterInput {
@@ -21,7 +24,7 @@ export function characterInput(c: Character, patch: Partial<CharacterInput> = {}
 const cleanVoice = (v: VoiceProfile): VoiceProfile => {
   const { id, name, provider, model, voiceId } = v
   const instruction = v.instruction?.trim()
-  return { id, name: name.trim(), provider, model: model.trim(), voiceId: voiceId.trim(), ...(provider === 'gemini' && instruction ? { instruction } : {}) }
+  return { id, name: name.trim(), provider, model: model.trim(), voiceId: voiceId.trim(), ...(INSTRUCTION_PROVIDERS.has(provider) && instruction ? { instruction } : {}) }
 }
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
@@ -226,7 +229,12 @@ function VoiceEditor(p: {
         <span>Provider voice ID (manual entry allowed)</span>
         <input value={v.voiceId} maxLength={150} onChange={(e) => set({ voiceId: e.target.value })} spellCheck={false} />
       </label>
-      {provider?.supportsInstruction ? (
+      {v.provider === 'paxa' ? (
+        <label className="field">
+          <span>Voice Instruction (optional)</span>
+          <input value={v.instruction ?? ''} maxLength={1000} onChange={(e) => set({ instruction: e.target.value })} placeholder="น่ารักสดใส" />
+        </label>
+      ) : v.provider === 'gemini' && provider?.supportsInstruction ? (
         <label className="field">
           <span>Voice instruction (style metadata, not spoken)</span>
           <textarea rows={3} maxLength={1000} value={v.instruction ?? ''} onChange={(e) => set({ instruction: e.target.value })} placeholder="Speak natural Thai in a soft, warm voice." />
@@ -359,7 +367,7 @@ function Audition({ voice, provider }: { voice: VoiceProfile; provider: TtsProvi
     setState('loading')
     try {
       const blob = await api.ttsPreview(
-        { provider: voice.provider, model: voice.model.trim(), voiceId: voice.voiceId.trim(), text: text.trim().slice(0, 500), ...(voice.provider === 'gemini' && voice.instruction?.trim() ? { instruction: voice.instruction.trim() } : {}) },
+        { provider: voice.provider, model: voice.model.trim(), voiceId: voice.voiceId.trim(), text: text.trim().slice(0, 500), ...(INSTRUCTION_PROVIDERS.has(voice.provider) && voice.instruction?.trim() ? { instruction: voice.instruction.trim() } : {}) },
         ctrl.signal,
       )
       if (ctrl.signal.aborted) return

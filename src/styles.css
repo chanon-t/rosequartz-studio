@@ -1,7 +1,10 @@
 /* RoseQuartz Character Playground styles, copied verbatim from the v1.1B Smile reference.
-   Only the font sources point to local files; `.viewHost` hosts the viewer's canvases. */
-@font-face{font-family:DM;src:url('./assets/fonts/DMSans-Regular.ttf')}@font-face{font-family:DM;src:url('./assets/fonts/DMSans-Bold.ttf');font-weight:650 950}
-:root{--ink:#242032;--muted:#787486;--primary:#7848db;--deep:#6933cc;--pale:#f2ecff;--line:#eae7ef;--stroke:#e2deeb;--side:clamp(380px,31vw,456px);--top:72px;color:var(--ink);font:16px DM,system-ui,sans-serif;background:#fff;-webkit-font-smoothing:antialiased}
+   The font is Noto Sans Thai (variable, weights 100–900), bundled as local WOFF2 subsets
+   (Thai, Latin, Latin Extended; no network requests); `.viewHost` hosts the viewer's canvases. */
+@font-face{font-family:'Noto Sans Thai';font-style:normal;font-weight:100 900;font-display:swap;src:url('./assets/fonts/NotoSansThai-thai-wght.woff2') format('woff2');unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:'Noto Sans Thai';font-style:normal;font-weight:100 900;font-display:swap;src:url('./assets/fonts/NotoSansThai-latin-ext-wght.woff2') format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Noto Sans Thai';font-style:normal;font-weight:100 900;font-display:swap;src:url('./assets/fonts/NotoSansThai-latin-wght.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--ink:#242032;--muted:#787486;--primary:#7848db;--deep:#6933cc;--pale:#f2ecff;--line:#eae7ef;--stroke:#e2deeb;--side:clamp(380px,31vw,456px);--top:72px;color:var(--ink);font:16px 'Noto Sans Thai',system-ui,sans-serif;background:#fff;-webkit-font-smoothing:antialiased}
 *{box-sizing:border-box}body,h1,h2,p{margin:0}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer}button,i,.btn,.brand,.tools,.pg-head,.row,.title,.smallTitle,h1,.toggle,.search,.pg-foot,.pg-tabs,.fileActions,.options,.sceneTop,.dock{display:flex;align-items:center}
 button,select{font-size:14px;border:none;background:none;gap:8px;justify-content:center;padding:0;font-weight:650;transition:background .15s,color .15s,box-shadow .15s,transform .15s;-webkit-tap-highlight-color:transparent}
 button:disabled,select:disabled{opacity:.48;cursor:default}button:enabled:active{transform:translateY(1px)}button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #ad8afc;outline-offset:2px}

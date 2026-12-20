@@ -5,7 +5,7 @@ An AI character livestream studio built with React, TypeScript and Three.js, fea
 Playground and keeps that page intact as a technical workspace. Characters, voices, outfits,
 scenes and live sessions come from the RoseQuartz backend
 ([rosequartz-api](https://github.com/chanon-t/rosequartz-api)); the Playground and the offline
-export still run fully locally (no CDN, local fonts).
+export still run fully locally (no CDN, local Noto Sans Thai font).
 
 | Page | Purpose |
 | --- | --- |
@@ -257,7 +257,7 @@ src/playground/  React UI: Playground (state + commands), Stage (viewport, wardr
 src/offline/     GLB packer + portable HTML assembler (Node script and in-browser)
 scripts/         setup-assets, build-offline, e2e
 tests/           Vitest suites
-public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
+public/licenses/ three.js, three-vrm and Noto Sans Thai (OFL) license texts
 ```
 
 - **React owns UI state and commands.** The pure reducer in `labState.ts` holds weights,
@@ -294,6 +294,6 @@ Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer and runti
 
 ## License notices
 
-three.js (MIT), three-vrm (MIT) and DM Sans (SIL OFL 1.1) notices are in `public/licenses/` and
+three.js (MIT), three-vrm (MIT) and Noto Sans Thai (SIL OFL 1.1) notices are in `public/licenses/` and
 are copied into every build. Legal comments are kept in the JS bundle, and the offline HTML
 carries the notices in a trailing comment, as the reference does.

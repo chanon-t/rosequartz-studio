@@ -7,7 +7,7 @@ import { assemble } from '../engine/assets.ts'
 import { packGlbs } from './pack.ts'
 
 export const OFFLINE_FILENAME = 'RoseQuartz-Playground-Smile.html'
-export const LICENSE_FILES = ['licenses/THREE-LICENSE.txt', 'licenses/VRM-LICENSE.txt', 'licenses/DM-SANS-LICENSE.txt']
+export const LICENSE_FILES = ['licenses/THREE-LICENSE.txt', 'licenses/VRM-LICENSE.txt', 'licenses/NOTO-SANS-THAI-LICENSE.txt']
 
 export interface PortableIO {
   /** Read a site-relative file of the production build as bytes. */
