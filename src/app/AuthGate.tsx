@@ -1,0 +1,22 @@
+// Every Studio route, the broadcast output included, renders only for a signed-in operator.
+// While signed out, nothing behind the gate is mounted: no avatar runtime, no session client
+// and no playback owner, so signing in (or out) can never duplicate speech.
+import { useEffect, type ReactNode } from 'react'
+import { useAuth } from '../api/auth.ts'
+import { checkSignIn } from './signIn.ts'
+import { isOfflineBuild } from '../engine/assets.ts'
+import { LoginPage } from '../pages/LoginPage.tsx'
+
+export function AuthGate({ quiet, children }: { quiet?: boolean; children: ReactNode }) {
+  const offline = isOfflineBuild()
+  const { status } = useAuth()
+  useEffect(() => {
+    if (!offline) void checkSignIn()
+  }, [offline])
+
+  // The portable offline export is the local Playground only and never talks to the backend.
+  if (offline) return children
+  if (status === 'signedIn' || status === 'disabled') return children
+  if (status === 'checking') return <div className="authSplash" aria-busy="true">{quiet ? null : 'Checking sign-in…'}</div>
+  return <LoginPage />
+}

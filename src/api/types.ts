@@ -297,3 +297,20 @@ export interface SessionState {
 }
 
 export type AckStatus = 'playing' | 'completed' | 'failed'
+
+// ----- Operator authentication (src/modules/auth) -----
+
+export interface LoginResult {
+  accessToken: string
+  tokenType: 'Bearer'
+  expiresIn: number
+  expiresAt: string
+  username: string
+}
+
+export interface AuthProfile {
+  username: string
+  authEnabled: boolean
+  /** null while the backend runs with authentication disabled. */
+  expiresAt: string | null
+}

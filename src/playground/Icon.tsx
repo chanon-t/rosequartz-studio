@@ -56,6 +56,7 @@ const paths = {
   alert: 'M12 3 2 20h20Z M12 10v4 M12 17h.01',
   wifiOff: 'M2 8.8a15 15 0 0 1 4.2-2.6 M10.7 5.1A15 15 0 0 1 22 8.8 M5 12.5a10 10 0 0 1 5.2-2.7 M16.9 10.7a10 10 0 0 1 2.1 1.8 M8.5 16.1a5 5 0 0 1 7 0 M12 20h.01 M3 3l18 18',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z M19 11a7 7 0 0 1-14 0 M12 18v3',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
 } as const
 
 export type IconName = keyof typeof paths

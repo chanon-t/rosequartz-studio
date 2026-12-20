@@ -389,7 +389,7 @@ export function LiveStudioPage() {
           <div className="setupPanel">
             <div className="setupIntro">
               <h2>Live setup</h2>
-              <p>Start the LIVE in TikTok first. The backend listens to its comments, likes, gifts, joins and follows; it never posts or streams video. The broadcast output carries the picture and speech to OBS.</p>
+              <p>Start the LIVE in TikTok first. The backend listens to its comments, likes, gifts, joins and follows; it never posts or streams video. The broadcast output carries the picture and speech to your streaming software.</p>
             </div>
             <BackendNotice state={catalog} compact />
             {catalog.status === 'ready' && !liveEnabled ? (
@@ -563,10 +563,10 @@ function OutputPanel({ url, setup, stalled, performing }: { url: string; setup?:
       </div>
       {stalled ? (
         <p className="note warn">
-          <Icon name="alert" /> A response is waiting for the broadcast output. Open the output in OBS or click Open output window; without it the backend ends the session after two minutes.
+          <Icon name="alert" /> A response is waiting for the broadcast output. Click Open output window (and sign in there if asked); without it the backend ends the session after two minutes.
         </p>
       ) : setup ? (
-        <p className="note">Add it to OBS as a Browser Source (1080 × 1920, “Control audio via OBS”). The output plays the speech; this page stays muted. Use one output per session.</p>
+        <p className="note">Open the output window, then capture that window and its audio in TikTok LIVE Studio. It opens already signed in; pasted into another browser or a browser source, it asks you to sign in first. The output plays the speech; this page stays muted. Use one output per session.</p>
       ) : performing ? (
         <p className="note">The output is playing responses.</p>
       ) : (

@@ -8,6 +8,7 @@
 //   · ends the session.
 // Framework independent.
 import { api, ApiError, errorMessage } from '../api/client.ts'
+import { AuthEventStream } from '../api/sse.ts'
 import type { AckStatus, LiveEvent, LiveResponse, Session, SessionState } from '../api/types.ts'
 import { toEventInput, type LiveEventInput, type LiveEventOrigin } from './events.ts'
 import type { PlaybackSessionPorts } from './createLiveRuntime.ts'
@@ -76,7 +77,7 @@ export class BackendLiveSession {
   private counted = new Set<string>()
   private audienceViewers = new Set<string>()
   private readonly feed: boolean
-  private source: EventSource | null = null
+  private source: AuthEventStream | null = null
   private feedBusy = false
   private feedAgain = false
   private reconcileTimer: ReturnType<typeof setTimeout> | null = null
@@ -105,7 +106,8 @@ export class BackendLiveSession {
   /** Open the snapshot stream. */
   connect(): void {
     if (this.closed || this.source) return
-    const es = new EventSource(api.streamUrl(this.id))
+    // Authenticated fetch-based stream (EventSource cannot send the Authorization header).
+    const es = new AuthEventStream(api.streamUrl(this.id))
     this.source = es
     const onSnapshot = (e: MessageEvent<string>) => {
       try {
@@ -116,10 +118,10 @@ export class BackendLiveSession {
         /* malformed frame: the next snapshot replaces it */
       }
     }
-    es.addEventListener('snapshot', onSnapshot as EventListener)
-    es.addEventListener('message', onSnapshot as EventListener)
+    es.addEventListener('snapshot', onSnapshot)
+    es.addEventListener('message', onSnapshot)
     es.onopen = () => this.setConnection('live')
-    // EventSource reconnects by itself; meanwhile reconcile from GET /state so an ended or
+    // The stream reconnects by itself; meanwhile reconcile from GET /state so an ended or
     // failed session is noticed and the current response is never lost.
     es.onerror = () => {
       if (this.closed) return
@@ -141,7 +143,7 @@ export class BackendLiveSession {
     try {
       this.apply(await api.state(this.id))
       this.failures = 0
-      if (this.source?.readyState === EventSource.OPEN) this.setConnection('live')
+      if (this.source?.readyState === AuthEventStream.OPEN) this.setConnection('live')
     } catch (e) {
       this.failures++
       this.setConnection('disconnected')

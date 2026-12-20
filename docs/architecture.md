@@ -26,6 +26,21 @@ mirrors them. The Studio renders, stages, generates mock audience events and per
   `http://localhost:8080`). Failures become `ApiError` with `disconnected`, `conflict` (409) and `unavailable` (503)
   flags; messages come from the backend's error body and never contain credentials.
 - No provider keys, GCP credentials or service-account material exist in the frontend.
+- **Operator sign-in** (`auth.ts`, `src/app/AuthGate.tsx`, `src/pages/LoginPage.tsx`). The access token from
+  `POST /v1/auth/login` is kept in `sessionStorage` (per tab, copied into windows the tab opens, cleared when the
+  browser closes) with an expiry timer. `withAuth`/`apiFetch` add `Authorization: Bearer` only to backend URLs
+  (`API_BASE` or API-relative paths), never to signed GCS URLs. Any 401 from the backend clears the token. A
+  `BroadcastChannel` carries sign-out to the other Studio windows.
+- `AuthGate` wraps every route, the output included. On load it calls `GET /v1/auth/me`: 200 with
+  `authEnabled: false` skips the login page; a 401 shows it. Nothing behind the gate is mounted while signed out:
+  no avatar runtime, session client or playback owner. Signing in mounts the page once; token checks never remount
+  it, so speech is never restarted and no second owner appears. When the backend is unreachable at start-up, a
+  stored token is kept and pages show their usual disconnected states.
+- **Session streams** use `AuthEventStream` (`sse.ts`), a fetch-based SSE reader with the same surface as
+  `EventSource` (readyState, open/error callbacks, named events, automatic reconnection with backoff, plus a 15 s
+  stall watchdog), because `EventSource` cannot send headers and tokens must not go in URLs. A 4xx ends the stream
+  as `EventSource` would; `BackendLiveSession` then reconciles through `GET /state` as before, so response
+  deduplication and the acknowledgement contract are unchanged.
 
 ## Catalog and selection (`src/studio`)
 
@@ -141,19 +156,21 @@ Studio designates exactly one owner per session:
 | Test (Live Simulation) | the Live Simulation tab | none |
 | Live (Live Studio) | the broadcast output (`#/output`) | Live Studio (muted monitor); extra output windows in the same browser |
 
-- What goes on air carries its own audio, so speech and lip sync are in step in OBS (which captures a Browser
-  Source's audio directly).
+- What goes on air carries its own audio, so speech and lip sync are in step in the captured output window.
 - A follower (`ResponsePlayback` with `role: 'follower'`) performs only a response the owner has already started
   (`playing`), with a muted copy of the audio for lip sync (volume is applied after the analyser), and never
   acknowledges. Opening, closing or reloading Live Studio therefore never duplicates or resets speech, and Live
   Studio can rejoin a running live session. Leaving the page detaches; only **End** ends the session.
 - Output windows in one browser elect the owner with a Web Lock (`OUTPUT_LOCK`); the others mirror silently and take
-  over if the owner closes. An OBS source and a browser window do not share locks: use one output per session.
+  over if the owner closes. Separate browsers (or a browser source) do not share locks: use one output per session.
+- The output is behind the same sign-in as the Studio. **Open output window** copies the tab's `sessionStorage`, so it
+  starts signed in; elsewhere it shows the login page first and mounts nothing until the operator signs in. Its URL
+  never carries a token. A scoped output token for unattended browser sources is a possible later addition.
 - The owner recovers from its own reload: a response already `playing` that it never started is acknowledged
   `failed` (`playback_interrupted`), so the session continues instead of hitting the acknowledgement timeout.
 - The output polls `GET /sessions?mode=live` while on standby, stages the session's visual snapshot (camera,
   pose, aspect ratio from the session) before following its SSE stream, and returns to standby when it ends. Light
-  and caption settings travel in the output URL, since an OBS source has its own storage.
+  and caption settings travel in the output URL, since another browser or a browser source has its own storage.
 - If a response stays `ready` for 8 s, Live Studio warns that no output is playing responses (the backend fails the
   session after two minutes without an acknowledgement).
 

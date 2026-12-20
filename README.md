@@ -14,7 +14,7 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Playground** (`#/playground`) | The approved labs: expressions, morphs, gaze, motion, animation, lip sync, behavior, presets |
 | **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
 | **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
-| **Broadcast output** (`#/output`) | Clean program for OBS Browser Source: scene, avatar, camera, subtitles and speech |
+| **Broadcast output** (`#/output`) | Clean program to capture in TikTok LIVE Studio: scene, avatar, camera, subtitles and speech |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
@@ -36,6 +36,25 @@ npm run setup          # optional: bundled VRMs for the Playground wardrobe and 
 Characters, Scenes and Live Simulation need the backend running (`npm run start:dev` in
 rosequartz-api) with its assets imported; models and the Lavender Hour scene are downloaded from
 the asset registry through signed URLs and verified by SHA-256. The frontend holds no credentials.
+
+## Sign-in
+
+Every page, the broadcast output included, opens with a login page when the backend requires
+authentication (`AUTH_ENABLED=true`, the default; see the backend's README for `AUTH_USERNAME`,
+`AUTH_PASSWORD_HASH` and `AUTH_JWT_SECRET`). There is one operator account and no registration.
+
+- The access token is kept in `sessionStorage`: it survives reloads of the same tab and is copied
+  into the output window opened with **Open output window**, but not into new tabs or a restarted
+  browser. It is never put in a URL, including the broadcast output link.
+- When the token expires (12 hours by default) or the backend answers 401, the Studio returns to
+  the login page. **Sign out** (bottom of the navigation) also signs out output windows opened from
+  that Studio. A running live session keeps running on the backend; sign in again to rejoin it.
+- Requests to the backend carry `Authorization: Bearer …`; signed storage URLs never do. Session
+  updates use a fetch-based SSE client because `EventSource` cannot send headers.
+- With a backend running `AUTH_ENABLED=false` (local development only), the Studio skips the login
+  page. The portable offline HTML never asks for a sign-in.
+- Production (Vercel): set only `VITE_API_BASE_URL` to the Cloud Run URL, and add the Vercel origin
+  to the backend's `CORS_ORIGINS`. Never put credentials in `VITE_*` variables: they are public.
 
 ## Commands
 
@@ -123,11 +142,12 @@ Needs the backend's read-only TikTok connector (`TIKTOK_LIVE_ENABLED=true`; see 
 `docs/tiktok.md`). Nothing here logs into TikTok, posts or streams video: start the LIVE in TikTok
 (or OBS) yourself.
 
-1. **Add the output to OBS once.** In Live Studio, copy the **Broadcast output** URL and add it as
-   a Browser Source (1080 × 1920 for 9:16, “Control audio via OBS”). The output plays the speech
-   and acknowledges every response; Live Studio stays muted. Without OBS, **Open output window**
-   opens the same page in a browser window (click it once if the browser blocks audio, and keep
-   it visible). Use one output per session.
+1. **Open the output.** In Live Studio, click **Open output window**. It opens signed in (the
+   window shares this tab's sign-in), shows no controls, and plays the speech and acknowledges
+   every response; Live Studio stays muted. Capture that window and its audio in TikTok LIVE
+   Studio (click it once if the browser blocks audio, and keep it visible). The copied output URL
+   contains no token: opened anywhere else (another tab, browser or a browser source), it shows
+   the login page first. Use one output per session.
 2. Start the LIVE in TikTok, then in **Live Studio** enter the account's username, choose the
    character, outfit, voice, scene, camera and **Mock AI** or **Real AI**, and press **Go live**.
    Creating the session does not mean TikTok is connected: the connector panel shows

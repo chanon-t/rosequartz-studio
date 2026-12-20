@@ -3,7 +3,7 @@
 // the registry. Signed URLs are never persisted; an expired or rejected URL is re-resolved
 // once. Verified bytes are kept in a small in-memory cache so switching outfits or pages
 // does not download the same approved version twice.
-import { api, apiUrl, ApiError } from '../api/client.ts'
+import { api, apiFetch, ApiError } from '../api/client.ts'
 import type { AssetDownload, AssetRef } from '../api/types.ts'
 
 export const assetKey = (r: AssetRef): string => `${r.assetId}@${r.version}`
@@ -45,7 +45,8 @@ async function download(ref: AssetRef, signal?: AbortSignal): Promise<ArrayBuffe
     if (expired(d)) d = await api.assetDownload(ref, signal)
     let res: Response
     try {
-      res = await fetch(apiUrl(d.url), { signal, cache: 'no-store' })
+      // Signed GCS URLs are fetched without the operator token; local API paths carry it.
+      res = await apiFetch(d.url, { signal, cache: 'no-store' })
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') throw e
       throw new ApiError('network', 0, `${label}: the asset download failed (network or storage CORS)`)

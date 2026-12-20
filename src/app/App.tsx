@@ -12,6 +12,8 @@ import { LiveStudioPage } from '../pages/LiveStudioPage.tsx'
 import { BroadcastOutputPage } from '../pages/BroadcastOutputPage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { navigate, ROUTES, useRoute, type Route } from './router.ts'
+import { AuthGate } from './AuthGate.tsx'
+import { auth, useAuth } from '../api/auth.ts'
 
 interface NavItem {
   id: Route
@@ -60,18 +62,30 @@ function Page({ route }: { route: Route }): ReactNode {
 
 export function App() {
   const route = useRoute()
-  // The broadcast output is a separate, clean page with its own runtime (OBS Browser Source).
+  // The broadcast output is a separate, clean page with its own runtime (captured as a window
+  // or browser source). It shows the login page only until the operator has signed in.
   if (route === 'output')
     return (
-      <RuntimeProvider>
-        <BroadcastOutputPage />
-      </RuntimeProvider>
+      <AuthGate quiet>
+        <RuntimeProvider>
+          <BroadcastOutputPage />
+        </RuntimeProvider>
+      </AuthGate>
     )
-  return <Shell route={route} />
+  return (
+    <AuthGate>
+      <Shell route={route} />
+    </AuthGate>
+  )
+}
+
+function signOut() {
+  if (confirm('Sign out of RoseQuartz Studio? Broadcast output windows opened from this Studio are signed out too; a running live session keeps running on the backend.')) auth.signOut()
 }
 
 function Shell({ route }: { route: Route }) {
   const { navCollapsed } = useStudio()
+  const { status, username } = useAuth()
   const [narrow, setNarrow] = useState(() => globalThis.innerWidth < 1180)
   useEffect(() => {
     const on = () => setNarrow(window.innerWidth < 1180)
@@ -115,6 +129,15 @@ function Shell({ route }: { route: Route }) {
           ))}
           <div className="navEnd">
             {item({ id: 'settings', label: 'Settings', hint: 'Renderer and local data', icon: 'settings' })}
+            {status === 'signedIn' && (
+              <button className="navItem" title={collapsed ? 'Sign out · ' + username : 'Signed in as ' + username} onClick={signOut}>
+                <Icon name="logout" />
+                <span className="navText">
+                  <b>Sign out</b>
+                  <small>{username}</small>
+                </span>
+              </button>
+            )}
             {!narrow && (
               <button className="navItem collapse" title={collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={() => studio.update({ navCollapsed: !navCollapsed })}>
                 <Icon name="sidebar" />

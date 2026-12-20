@@ -1,7 +1,11 @@
 // Typed client for the RoseQuartz backend (rosequartz-api). The only place the Studio talks
-// to the backend. No credentials live here: provider keys and GCP access stay server-side.
+// to the backend. No credentials live here: provider keys and GCP access stay server-side, and
+// the operator's access token (src/api/auth.ts) is attached only to requests for API_BASE, never
+// to signed storage URLs or other origins.
 import type {
   AckStatus,
+  AuthProfile,
+  LoginResult,
   AssetDownload,
   AssetRef,
   Character,
@@ -22,6 +26,7 @@ import type {
   TtsProviderId,
   VoicePage,
 } from './types.ts'
+import { auth } from './auth.ts'
 
 const DEFAULT_BASE = 'http://localhost:8080'
 
@@ -48,6 +53,39 @@ export class ApiError extends Error {
 
 export const apiUrl = (path: string): string => (/^https?:\/\//.test(path) ? path : API_BASE + path)
 
+/** True for backend URLs (API-relative paths or API_BASE), the only ones that get the token. */
+export const isApiUrl = (url: string): boolean => {
+  if (!/^https?:\/\//.test(url)) return true
+  try {
+    return new URL(url).origin === new URL(API_BASE).origin
+  } catch {
+    return false
+  }
+}
+
+/** Request headers with the operator token added for backend URLs. */
+export function withAuth(url: string, headers?: HeadersInit): Headers {
+  const h = new Headers(headers)
+  const token = auth.token()
+  if (token && isApiUrl(url)) h.set('Authorization', 'Bearer ' + token)
+  return h
+}
+
+/** The backend rejected the token: forget it so the Studio shows the login page. */
+export function onUnauthorized(url: string, status: number): void {
+  if (status === 401 && isApiUrl(url)) auth.rejected()
+}
+
+/**
+ * fetch() for a URL that may be a backend path (local assets, response audio) or a signed
+ * storage URL. Only backend URLs carry the token.
+ */
+export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(apiUrl(url), { ...init, headers: withAuth(url, init.headers) })
+  onUnauthorized(url, res.status)
+  return res
+}
+
 /** Human-readable text from a Nest error body: {statusCode, message: string | {field,message}[]}. */
 function errorText(body: unknown, status: number): string {
   if (body && typeof body === 'object' && 'message' in body) {
@@ -61,10 +99,11 @@ function errorText(body: unknown, status: number): string {
   return 'HTTP ' + status
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
+async function send(path: string, init: RequestInit = {}, signIn = false): Promise<Response> {
   let res: Response
   try {
-    res = await fetch(apiUrl(path), init)
+    // The login request itself is sent without a token.
+    res = signIn ? await fetch(apiUrl(path), init) : await apiFetch(path, init)
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError('network', 0, 'Backend unreachable at ' + API_BASE)
@@ -100,6 +139,11 @@ const sessionPath = (id: string) => '/v1/sessions/' + enc(id)
 
 export const api = {
   health: (signal?: AbortSignal) => json<Health>('/v1/health', { signal }),
+
+  // Operator authentication (the token is stored by src/api/auth.ts)
+  login: async (username: string, password: string): Promise<LoginResult> =>
+    (await send('/v1/auth/login', body('POST', { username, password }), true)).json() as Promise<LoginResult>,
+  me: (signal?: AbortSignal) => json<AuthProfile>('/v1/auth/me', { signal, cache: 'no-store' }),
 
   // Characters
   characters: (signal?: AbortSignal) => json<Character[]>('/v1/characters', { signal }),
