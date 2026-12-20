@@ -142,26 +142,30 @@ Needs the backend's read-only TikTok connector (`TIKTOK_LIVE_ENABLED=true`; see 
 `docs/tiktok.md`). Nothing here logs into TikTok, posts or streams video: start the LIVE in TikTok
 (or OBS) yourself.
 
-1. Start the LIVE in TikTok, then in **Live Studio** enter the account's username, choose the
-   character, outfit, voice, scene, camera and **Mock AI** or **Real AI**, and press **Go live**.
-   Creating the session does not mean TikTok is connected: the connector panel shows
-   *Connecting*, *Connected*, *Reconnecting*, *Disconnected* or *Failed* (with the reason), with
-   **Disconnect** and **Reconnect**.
-2. **Attach the output.** Right after the session starts, the **Broadcast output** panel creates a
-   **Broadcast URL** for it. **Copy** it into TikTok LIVE Studio (*Add source → Link*, 1080 × 1920)
-   or OBS (*Browser Source*, 1080 × 1920, “Control audio via OBS”); **Open output** opens it in a
-   separate window. The output needs no sign-in and shows no controls; it plays the speech, drives
-   lip sync and acknowledges each response, while Live Studio stays muted. Attach it before viewers
-   talk: responses wait for the output, and the backend ends the session if one waits two minutes.
-   The panel shows *Output connected* once an output owns playback. Each session gets a new URL.
-3. **Regenerate** replaces the URL (the old one stops at once; paste the new one) and **Revoke**
-   ends broadcast access; both ask first when an output is attached. The URL can be copied again
-   from this tab without regenerating it.
-4. The feed shows real events with their backend status; the header shows duration and the
-   viewers, likes and gifts seen in recorded events. **Inspector** adds the connector counters.
-5. **End** ends the session (the TikTok LIVE itself keeps running) and its Broadcast URL; the
-   output shows “The live session has ended.” Leaving or reloading Live Studio does not end
-   anything; it rejoins the running live session when you come back.
+1. In **Live Studio**, enter the TikTok account username, choose the character, outfit, voice,
+   scene, camera and engine, and press **Prepare LIVE**. This creates the session but does not
+   connect to TikTok; you can do it before starting your actual LIVE.
+2. **Attach the output.** The **Broadcast output** panel immediately creates a **Broadcast URL**.
+   Copy it into TikTok LIVE Studio (*Add source → Link*, 1080 × 1920) or OBS (*Browser Source*,
+   1080 × 1920, “Control audio via OBS”). Check the framing inside the streaming app.
+   The output needs no sign-in, plays audio, drives lip sync and acknowledges each response;
+   Live Studio remains a muted monitor. Avoid leaving **Open output** in a separate browser
+   window when testing in TikTok: only one output owns audio. Wait for *Output connected*.
+3. **Test speech** (Real AI only, one paid TTS call per click; no LLM): play a fixed Thai
+   utterance using the session’s selected voice. Confirm the volume, lip sync and subtitles in
+   TikTok LIVE Studio. The test does not enter audience events, conversation history or live
+   response counts. Mock AI allows a visual-only preview without paid calls. You can repeat
+   the test after playback completes or fails.
+4. When ready, start the actual LIVE in TikTok LIVE Studio, then click **Connect TikTok** in
+   RoseQuartz and wait for *Connected*. The same session and Broadcast URL stay in use, without
+   reloading the source. Connect waits for test speech to finish. If the connection fails, use
+   **Reconnect** for the same room. The feed now shows real events and the inspector shows
+   connector counters.
+5. **End** ends the session and invalidates its Broadcast URL (the actual TikTok LIVE itself
+   keeps running). Before connecting, **Cancel preview** does the same without starting intake.
+   Leaving or reloading Live Studio detaches the monitor only; it rejoins the prepared/running
+   session when you return. **Regenerate** replaces the URL, and **Revoke** ends access.
+   Neither is needed during the preview-to-live transition.
 
 **Broadcast URL security.** `#/output?session=…&token=rqb_…` carries a session-scoped broadcast
 token, separate from the operator login. It lives in the URL fragment (never sent with the page

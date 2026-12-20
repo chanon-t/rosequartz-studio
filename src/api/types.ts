@@ -151,6 +151,8 @@ export interface SessionInput {
   configuration: Partial<SessionConfiguration> & { assetMode: 'registry' }
   /** Live sessions only: the broadcasting account's username (optional leading @). */
   tiktokUsername?: string
+  /** Prepare a live session without connecting to TikTok yet. */
+  prepare?: boolean
 }
 
 export interface VisualSnapshot {
@@ -184,6 +186,9 @@ export interface Session {
   /** Live sessions: normalized username, and the room ID once connected. */
   tiktokUsername?: string
   tiktokRoomId?: string
+  broadcastPhase?: 'preview' | 'live'
+  previewSpeechId?: string
+  liveStartedAt?: string
   configuration: SessionConfiguration
   characterSnapshot: CharacterSnapshot
   status: SessionStatus
@@ -240,6 +245,7 @@ export interface LiveResponse {
   _id: string
   sessionId: string
   triggerEventIds: string[]
+  purpose?: 'preview'
   text?: string
   intent: Intent
   emotion: Emotion
@@ -288,10 +294,18 @@ export interface ConnectorStatus {
   counters: { received: number; persisted: number; duplicates: number; ignored: number; invalid: number; dropped: number; ingestErrors: number }
 }
 
+export interface PreviewSpeechState {
+  responseId: string
+  status: ResponseStatus | 'queued'
+  error?: string
+}
+
 export interface SessionState {
   session: Session
   statistics: { events: Partial<Record<EventStatus, number>>; responses: Partial<Record<ResponseStatus, number>> }
   currentResponse: LiveResponse | null
+  /** Latest diagnostic utterance during pre-LIVE, including terminal status. */
+  previewSpeech?: PreviewSpeechState
   /** Present for live (TikTok) sessions only. */
   connector?: ConnectorStatus
 }

@@ -61,6 +61,7 @@ export function LiveStudioPage() {
   const finished = useRef(new WeakSet<BackendLiveSession>())
 
   const running = !!session && snap?.session.status === 'active'
+  const preparing = running && snap?.session.broadcastPhase === 'preview'
   const visual = running ? (snap!.session.characterSnapshot.visual ?? null) : null
   const health = catalog.health
   const liveEnabled = !!health?.liveEnabled
@@ -198,11 +199,12 @@ export function LiveStudioPage() {
     try {
       setStarting('Loading assets…')
       if (!(await rt.stage(preview, { requireRoom: !!preview.room }))) throw Error('Staging was interrupted. Try again.')
-      setStarting('Starting the live session…')
+      setStarting('Preparing the live session…')
       const s = await api.createSession({
         characterId: sel.character._id,
         voiceId: sel.voice?.id,
         mode: 'live',
+        prepare: true,
         engine: config.engine,
         tiktokUsername: user.username,
         configuration: { assetMode: 'registry', outfitId: sel.outfit.id, sceneId: sel.scene.id, cameraPreset: sel.camera.id, aspectRatio: config.aspect, pose: sel.pose },
@@ -233,7 +235,7 @@ export function LiveStudioPage() {
 
   const end = async () => {
     const ls = sessionRef.current
-    if (!ls || !globalThis.confirm('End the live session? TikTok events stop and the character stops responding. The TikTok LIVE itself keeps running.')) return
+    if (!ls || !globalThis.confirm(preparing ? 'Cancel this preview? The Broadcast URL will stop working.' : 'End the live session? TikTok events stop and the character stops responding. The TikTok LIVE itself keeps running.')) return
     endingRef.current = true
     try {
       await ls.end()
@@ -265,7 +267,7 @@ export function LiveStudioPage() {
   const aspect = running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect
   const engine = running && snap ? snap.session.engine : config.engine
   const canStart = !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && liveEnabled && !user.problem && !starting
-  const startedAt = snap ? Date.parse(snap.session.startedAt) : 0
+  const startedAt = snap ? Date.parse(snap.session.liveStartedAt ?? snap.session.startedAt) : 0
   const stalled = !!current && current.status === 'ready' && !!current.readyAt && Date.now() - Date.parse(current.readyAt) > OUTPUT_STALL_MS
   const display = outputQuery({ light, captions: true, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
 
@@ -275,10 +277,7 @@ export function LiveStudioPage() {
         <header className="programHead">
           <div className="programTitle">
             {running ? (
-              <span className="onAir">
-                <i />
-                Live
-              </span>
+              preparing ? <span className="offAir">Pre-LIVE preview</span> : connector?.state === 'connected' ? <span className="onAir"><i /> Live</span> : <span className="offAir">Live session</span>
             ) : (
               <span className="offAir">Setup</span>
             )}
@@ -297,14 +296,14 @@ export function LiveStudioPage() {
           <div className="programStats">
             {running && snap ? (
               <>
-                {connector ? <ConnectorTag c={connector} /> : null}
+                {connector && !preparing ? <ConnectorTag c={connector} /> : null}
                 {snap.connection !== 'live' ? (
                   <span className={'connTag ' + snap.connection} title="Backend snapshot stream">
                     <Icon name="wifiOff" />
                     {snap.connection === 'reconnecting' ? 'Reconnecting…' : snap.connection === 'connecting' ? 'Connecting…' : 'Disconnected'}
                   </span>
                 ) : null}
-                <span title="Session duration">
+                <span title={preparing ? 'Preview duration' : 'Session duration'}>
                   <Icon name="clock" />
                   {clockText(Date.now() - startedAt)}
                 </span>
@@ -329,7 +328,7 @@ export function LiveStudioPage() {
             {running ? (
               <button className="stopBtn" title="End the live session" onClick={() => void end()}>
                 <Icon name="stop" />
-                End
+                {preparing ? 'Cancel preview' : 'End'}
               </button>
             ) : null}
           </div>
@@ -354,7 +353,7 @@ export function LiveStudioPage() {
         </div>
 
         <footer className="programFoot">
-          <ResponseStatus p={p} current={current} idle={running ? ' · waiting for the audience' : ' · preview'} waiting={waiting} />
+          <ResponseStatus p={p} current={current} idle={running && !preparing ? ' · waiting for the audience' : ' · preview'} waiting={waiting} />
           <div className="programTools">
             {running ? (
               <span className="monitorNote" title="The broadcast output plays the speech; this preview is a muted monitor">
@@ -373,7 +372,7 @@ export function LiveStudioPage() {
               <div className="notice compact rejoined" role="status">
                 <Icon name="broadcast" />
                 <div>
-                  <b>Rejoined the running live session</b>
+                  <b>{preparing ? 'Rejoined the pre-LIVE preview' : 'Rejoined the running live session'}</b>
                   <p>Started {new Date(snap.session.startedAt).toLocaleTimeString()}. The broadcast output kept playing while this page was away.</p>
                 </div>
                 <div className="noticeActions">
@@ -383,15 +382,15 @@ export function LiveStudioPage() {
                 </div>
               </div>
             ) : null}
-            {connector ? <ConnectorPanel session={snap.session} c={connector} notify={notify} /> : null}
-            <BroadcastAccessPanel sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} />
-            <EventFeed events={snap.events} start={startedAt} origins={NO_ORIGINS} empty="Real TikTok events appear here once the connector is connected and viewers interact." />
+            {connector && !preparing ? <ConnectorPanel session={snap.session} c={connector} notify={notify} /> : null}
+            <BroadcastAccessPanel key={snap.session._id} sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} preview={preparing ? { engine, speech: snap.state?.previewSpeech, streamReady: snap.connection === 'live' && !!snap.state } : undefined} />
+            {!preparing ? <EventFeed events={snap.events} start={startedAt} origins={NO_ORIGINS} empty="Real TikTok events appear here once the connector is connected and viewers interact." /> : null}
           </>
         ) : (
           <div className="setupPanel">
             <div className="setupIntro">
               <h2>Live setup</h2>
-              <p>Start the LIVE in TikTok first. The backend listens to its comments, likes, gifts, joins and follows; it never posts or streams video. The broadcast output carries the picture and speech to your streaming software.</p>
+              <p>Prepare the broadcast before starting the actual LIVE. Check the picture and test speech in your streaming software, then start TikTok LIVE and connect its audience events here.</p>
             </div>
             <BackendNotice state={catalog} compact />
             {catalog.status === 'ready' && !liveEnabled ? (
@@ -430,10 +429,10 @@ export function LiveStudioPage() {
               </p>
             ) : null}
             <div className="setupFoot">
-              {sel?.problems.length ? <p className="note warn">{sel.problems[0]}</p> : !tiktokUsername ? <p className="note">Enter the TikTok username to go live.</p> : null}
+              {sel?.problems.length ? <p className="note warn">{sel.problems[0]}</p> : !tiktokUsername ? <p className="note">Enter the TikTok username to prepare LIVE.</p> : null}
               <button className="primaryBtn big" disabled={!canStart} onClick={() => void start()}>
                 <Icon name="broadcast" />
-                {starting || (config.engine === 'ai' ? 'Go live with real AI' : 'Go live · Mock AI')}
+                {starting || 'Prepare LIVE'}
               </button>
             </div>
           </div>
@@ -448,7 +447,7 @@ function AccountSection({ value, problem, disabled }: { value: string; problem: 
   return (
     <Section title="TikTok account">
       <label className="field">
-        <span>Username of the account that is live</span>
+        <span>Username of the account that will go live</span>
         <input
           value={value}
           placeholder="@username"

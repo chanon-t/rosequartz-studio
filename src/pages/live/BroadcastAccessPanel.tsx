@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorMessage } from '../../api/client.ts'
 import { broadcastUrl } from '../../api/broadcast.ts'
-import type { BroadcastAccessStatus } from '../../api/types.ts'
+import type { BroadcastAccessStatus, PreviewSpeechState, SessionEngine } from '../../api/types.ts'
 import { Icon } from '../../playground/Icon.tsx'
 
 const URL_KEY = 'rosequartz.broadcast-url'
@@ -46,9 +46,9 @@ const autoIssued = new Set<string>()
 export function BroadcastSetupNote() {
   return (
     <p className="note">
-      After <b>Go live</b>, Live Studio creates a <b>Broadcast URL</b> for that session. Add it to TikTok LIVE Studio (“Add source → Link”) or OBS
-      (“Browser Source”, 1080 × 1920, “Control audio via OBS”) before viewers start talking: responses wait for the output, and the backend ends the session
-      if one waits two minutes. The output needs no sign-in, shows no controls and plays the speech; this page stays muted.
+      Choose <b>Prepare LIVE</b> to get the session’s <b>Broadcast URL</b> before going live. Add it to TikTok LIVE Studio (“Add source → Link”) or OBS
+      (“Browser Source”, 1080 × 1920, “Control audio via OBS”), then test the picture and speech. Start the actual LIVE in TikTok when ready and connect TikTok here.
+      The same URL stays active; the output plays the speech and this page stays muted.
     </p>
   )
 }
@@ -57,12 +57,14 @@ export function BroadcastAccessPanel({
   sessionId,
   display,
   stalled,
+  preview,
   notify,
 }: {
   sessionId: string
   /** Output display parameters (light, captions, aspect) added to the URL. */
   display: string
   stalled: boolean
+  preview?: { engine: SessionEngine; speech?: PreviewSpeechState; streamReady: boolean }
   notify(message: string): void
 }) {
   const [url, setUrl] = useState<string | null>(() => readStored(sessionId))
@@ -234,7 +236,7 @@ export function BroadcastAccessPanel({
         {stalled ? (
           <p className="note warn">
             <Icon name="alert" /> A response is waiting for the broadcast output. Paste the Broadcast URL into TikTok LIVE Studio or OBS (or click Open output); the backend
-            ends the session if a response waits two minutes.
+            {preview ? 'fails the test speech if it waits two minutes; you can try again.' : 'ends the session if a response waits two minutes.'}
           </p>
         ) : active && !connected ? (
           <p className="note">
@@ -249,7 +251,78 @@ export function BroadcastAccessPanel({
         ) : status ? (
           <p className="note">No Broadcast URL is active. Outputs show a standby screen until you generate a new one.</p>
         ) : null}
+        {preview ? <PreviewControls key={sessionId} sessionId={sessionId} connected={active && connected} engine={preview.engine} speech={preview.speech} streamReady={preview.streamReady} notify={notify} /> : null}
       </div>
     </section>
+  )
+}
+
+const unfinished = (speech?: PreviewSpeechState) =>
+  speech?.status === 'queued' || speech?.status === 'generating' || speech?.status === 'ready' || speech?.status === 'playing'
+
+function PreviewControls({ sessionId, connected, engine, speech, streamReady, notify }: {
+  sessionId: string
+  connected: boolean
+  engine: SessionEngine
+  speech?: PreviewSpeechState
+  streamReady: boolean
+  notify(message: string): void
+}) {
+  const [busy, setBusy] = useState<'speech' | 'connect' | null>(null)
+  const [requestedId, setRequestedId] = useState<string | null>(null)
+  const actionRef = useRef(false)
+  const waitingForSnapshot = requestedId !== null && requestedId !== speech?.responseId
+  useEffect(() => {
+    if (speech?.responseId === requestedId) setRequestedId(null)
+  }, [speech?.responseId, requestedId])
+  const testing = unfinished(speech) || waitingForSnapshot
+  const blocked = !!busy || testing || !connected || !streamReady
+
+  const test = async () => {
+    if (actionRef.current || blocked || engine !== 'ai') return
+    actionRef.current = true
+    setBusy('speech')
+    try {
+      const result = await api.requestPreviewSpeech(sessionId)
+      setRequestedId(result.responseId)
+    } catch (e) {
+      notify('Could not test speech. ' + errorMessage(e))
+    } finally {
+      actionRef.current = false
+      setBusy(null)
+    }
+  }
+
+  const connect = async () => {
+    if (actionRef.current || blocked || !globalThis.confirm('Is the actual LIVE already running in TikTok LIVE Studio? The same Broadcast URL will stay active and TikTok events will start arriving.')) return
+    actionRef.current = true
+    setBusy('connect')
+    try {
+      await api.connectConnector(sessionId)
+      // Keep the controls locked until the phase changes in the next server snapshot.
+    } catch (e) {
+      notify('Could not connect TikTok. ' + errorMessage(e))
+      actionRef.current = false
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="previewControls">
+      <h3>Pre-LIVE checks</h3>
+      <p className="note">1. Attach the Broadcast URL in TikTok LIVE Studio and check framing. Close any separate output window so TikTok is the playback owner.</p>
+      <button className="ghostBtn" disabled={blocked || engine !== 'ai'} onClick={() => void test()}>
+        {busy === 'speech' || testing ? 'Testing speech…' : 'Test speech'}
+      </button>
+      {engine === 'mock' ? <p className="note">Mock AI has no TTS. Prepare with Real AI to test audio and lip sync.</p> : <p className="note">2. Check the audio, captions and lip sync in the attached output. This uses the selected voice (one paid TTS call, no LLM).</p>}
+      {speech?.status === 'completed' ? <p className="note" role="status">Test speech completed. Confirm that you heard it in TikTok LIVE Studio.</p> : null}
+      {speech?.status === 'failed' || speech?.status === 'cancelled' ? <p className="note warn" role="alert">Test speech {speech.status}{speech.error ? ': ' + speech.error.replaceAll('_', ' ') : ''}. Check the attached output and try again.</p> : null}
+      {testing ? <p className="note" role="status">Test speech: {waitingForSnapshot ? 'queued' : speech?.status}. Wait for playback to finish.</p> : null}
+      <p className="note">3. When satisfied, press Go LIVE in TikTok LIVE Studio first. Then connect here to receive real audience events; no change to the Broadcast URL is needed.</p>
+      <button className="primaryBtn" disabled={blocked} onClick={() => void connect()}>
+        {busy === 'connect' ? 'Connecting…' : 'Connect TikTok'}
+      </button>
+      {!connected ? <p className="note">Attach the broadcast output before continuing.</p> : null}
+    </div>
   )
 }
