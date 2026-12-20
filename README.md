@@ -13,7 +13,8 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Scenes** (`#/scenes`) | Backend scene catalog (Lavender Hour, simple stage), compatible poses and cameras, output frame, lighting |
 | **Playground** (`#/playground`) | The approved labs: expressions, morphs, gaze, motion, animation, lip sync, behavior, presets |
 | **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
-| **Live Studio** (`#/studio`) | Reserved for real broadcasting. Not available yet |
+| **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
+| **Broadcast output** (`#/output`) | Clean program for OBS Browser Source: scene, avatar, camera, subtitles and speech |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
@@ -115,6 +116,27 @@ export.
 
 Playback follows the backend acknowledgement contract (`playing` when playback really starts,
 `completed` when it finishes, `failed` when it cannot). See [docs/architecture.md](docs/architecture.md).
+
+## Live Studio and broadcast output (Phase 5.2: TikTok LIVE)
+
+Needs the backend's read-only TikTok connector (`TIKTOK_LIVE_ENABLED=true`; see the backend's
+`docs/tiktok.md`). Nothing here logs into TikTok, posts or streams video: start the LIVE in TikTok
+(or OBS) yourself.
+
+1. **Add the output to OBS once.** In Live Studio, copy the **Broadcast output** URL and add it as
+   a Browser Source (1080 × 1920 for 9:16, “Control audio via OBS”). The output plays the speech
+   and acknowledges every response; Live Studio stays muted. Without OBS, **Open output window**
+   opens the same page in a browser window (click it once if the browser blocks audio, and keep
+   it visible). Use one output per session.
+2. Start the LIVE in TikTok, then in **Live Studio** enter the account's username, choose the
+   character, outfit, voice, scene, camera and **Mock AI** or **Real AI**, and press **Go live**.
+   Creating the session does not mean TikTok is connected: the connector panel shows
+   *Connecting*, *Connected*, *Reconnecting*, *Disconnected* or *Failed* (with the reason), with
+   **Disconnect** and **Reconnect**.
+3. The feed shows real events with their backend status; the header shows duration and the
+   viewers, likes and gifts seen in recorded events. **Inspector** adds the connector counters.
+4. **End** ends the session (the TikTok LIVE itself keeps running). Leaving or reloading Live
+   Studio does not end anything; it rejoins the running live session when you come back.
 
 ## Motion Lab: Living Idle (Phase 3.1)
 
@@ -244,12 +266,13 @@ src/runtime/     AvatarRuntime (the shared Viewer, model reuse, staging) + React
 src/api/         typed backend client (VITE_API_BASE_URL) and contract types
 src/assets/      registry.ts: signed-URL asset downloads, SHA-256 checks, in-memory cache
 src/live/        framework-independent live client: mock event sources, BackendLiveSession
-                 (SSE, events, acks), ResponsePlayback, createLiveRuntime
+                 (SSE, events, acks), ResponsePlayback (owner/follower), createLiveRuntime,
+                 output (broadcast output URL), connector (TikTok status wording)
 src/studio/      backend catalog, SessionConfig + selection, scene runtimes, runtime profiles,
                  persisted studio store
 src/app/         studio shell (navigation) and hash router
 src/pages/       Characters (+ characters/VoiceSettings), Scenes, Playground,
-                 Live Simulation (+ live/ components), Live Studio, Settings
+                 Live Simulation (+ live/ components), Live Studio, BroadcastOutput, Settings
 src/data/live/   mock audience (names, comments, gifts)
 src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
                  panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab),

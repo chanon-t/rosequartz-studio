@@ -8,6 +8,8 @@ export interface StudioState {
   /** Avatar light and plain-stage background used by Characters, Scenes and Live. */
   light: LightSettings
   navCollapsed: boolean
+  /** Live Studio: the TikTok account to listen to (as typed; normalized on start). */
+  tiktokUsername: string
 }
 
 export const STUDIO_KEY = 'rosequartz.studio.v1'
@@ -31,6 +33,7 @@ function read(): StudioState {
       angle: clampNum(l.angle, -140, 140, DEFAULT_LIGHT.angle),
     },
     navCollapsed: raw.navCollapsed === true,
+    tiktokUsername: typeof raw.tiktokUsername === 'string' ? raw.tiktokUsername.slice(0, 40) : '',
   }
 }
 

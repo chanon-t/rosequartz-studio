@@ -1,5 +1,5 @@
 // Pre-live session setup, driven by the backend catalog: character, outfit, voice, scene,
-// pose, output and camera, plus the AI engine. Reusable by the future Live Studio.
+// pose, output and camera, plus the AI engine. Shared by Live Simulation and Live Studio.
 import type { ReactNode } from 'react'
 import type { Character, Health, Scene, SessionEngine } from '../../api/types.ts'
 import { Icon } from '../../playground/Icon.tsx'
@@ -16,13 +16,19 @@ export function SessionSetup(p: {
   onChange(patch: Partial<SessionConfig>): void
   cpu: boolean
   disabled?: boolean
+  /** Where viewers come from: mock events (Live Simulation) or real TikTok LIVE events. */
+  audience?: 'mock' | 'tiktok'
+  /** Rendered before the engine choice (e.g. the TikTok account). */
+  header?: ReactNode
   children?: ReactNode
 }) {
   const { sel } = p
   const characters = p.characters.filter((c) => c.status === 'active')
   const realAi = !!p.health?.realAiEnabled
+  const tiktok = p.audience === 'tiktok'
   return (
     <div className="sessionSetup">
+      {p.header}
       <Section title="AI engine">
         <Segmented<SessionEngine>
           label="AI engine"
@@ -35,10 +41,12 @@ export function SessionSetup(p: {
           ]}
         />
         {p.config.engine === 'mock' ? (
-          <p className="note">No-cost developer mode: deterministic backend decisions and text-only replies (subtitles, no audio).</p>
+          <p className="note">
+            No-cost developer mode: deterministic backend decisions and text-only replies (subtitles, no audio).{tiktok ? ' Viewer events are real.' : ''}
+          </p>
         ) : realAi ? (
           <p className="note warn">
-            <Icon name="bolt" /> Paid: real Jev decisions, Gemini replies and {sel.voice ? sel.voice.name + ' TTS' : 'TTS'} for every response. Viewers are still mock events.
+            <Icon name="bolt" /> Paid: real Jev decisions, Gemini replies and {sel.voice ? sel.voice.name + ' TTS' : 'TTS'} for every response.{tiktok ? ' Real viewers decide how many responses there are.' : ' Viewers are still mock events.'}
           </p>
         ) : (
           <p className="note warn">Real AI is disabled on the backend (ALLOW_REAL_AI=false). Starting will be refused; it never falls back to mock.</p>

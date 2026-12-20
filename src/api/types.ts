@@ -1,6 +1,6 @@
-// Types mirrored from the RoseQuartz backend (rosequartz-api: src/contracts.ts,
-// src/asset-contracts.ts, src/database.ts). The backend is the source of truth; keep these in
-// step with docs/api.md and docs/assets.md.
+// Types mirrored from the RoseQuartz backend (rosequartz-api: the Zod DTOs and interfaces under
+// src/modules/*). The backend is the source of truth; keep these in step with docs/api.md,
+// docs/assets.md and docs/tiktok.md.
 
 export type TtsProviderId = 'paxa' | 'cartesia' | 'gemini'
 
@@ -149,6 +149,8 @@ export interface SessionInput {
   mode: SessionMode
   engine: SessionEngine
   configuration: Partial<SessionConfiguration> & { assetMode: 'registry' }
+  /** Live sessions only: the broadcasting account's username (optional leading @). */
+  tiktokUsername?: string
 }
 
 export interface VisualSnapshot {
@@ -171,13 +173,17 @@ export interface CharacterSnapshot {
 }
 
 export type SessionStatus = 'active' | 'ended' | 'failed'
+export type EventSource = 'mock' | 'tiktok'
 
 export interface Session {
   _id: string
   characterId: string
   mode: SessionMode
   engine: SessionEngine
-  eventSource: 'mock' | 'tiktok'
+  eventSource: EventSource
+  /** Live sessions: normalized username, and the room ID once connected. */
+  tiktokUsername?: string
+  tiktokRoomId?: string
   configuration: SessionConfiguration
   characterSnapshot: CharacterSnapshot
   status: SessionStatus
@@ -200,21 +206,25 @@ export interface Decision {
 export type EventType = 'join' | 'comment' | 'like' | 'gift' | 'follow'
 export type EventStatus = 'pending' | 'processing' | 'deferred' | 'handled' | 'ignored' | 'blocked' | 'expired' | 'failed' | 'cancelled'
 
-interface EventBase<T extends EventType, P> {
+interface EventBase<T extends EventType, P, S extends EventSource> {
   externalEventId: string
-  source: 'mock'
+  source: S
   type: T
   viewer: { id: string; name: string }
   payload: P
 }
-export type EventInput =
-  | EventBase<'comment', { text: string }>
-  | EventBase<'like', { count: number }>
-  | EventBase<'gift', { name: string; quantity: number }>
-  | EventBase<'join', Record<string, never>>
-  | EventBase<'follow', Record<string, never>>
+type AudienceEvent<S extends EventSource> =
+  | EventBase<'comment', { text: string }, S>
+  | EventBase<'like', { count: number }, S>
+  | EventBase<'gift', { name: string; quantity: number }, S>
+  | EventBase<'join', Record<string, never>, S>
+  | EventBase<'follow', Record<string, never>, S>
 
-export type LiveEvent = EventInput & {
+/** Body of POST /sessions/:id/events: mock events only (real events never come from the Studio). */
+export type EventInput = AudienceEvent<'mock'>
+
+/** A recorded event: mock events from the Studio, or real events from the backend connector. */
+export type LiveEvent = AudienceEvent<EventSource> & {
   _id: string
   sessionId: string
   receivedAt: string
@@ -246,10 +256,44 @@ export interface LiveResponse {
   completedAt?: string
 }
 
+// ----- TikTok LIVE connector (live sessions; backend docs/tiktok.md) -----
+
+export type ConnectorState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed' | 'stopped'
+
+/** Safe failure codes reported by the backend connector. */
+export type ConnectorError =
+  | 'offline'
+  | 'rate_limited'
+  | 'sign_failed'
+  | 'premium_required'
+  | 'connection_timeout'
+  | 'connection_failed'
+  | 'connection_lost'
+  | 'room_mismatch'
+  | 'ingest_failed'
+  | 'stream_ended'
+
+export interface ConnectorStatus {
+  source: 'tiktok'
+  username: string
+  state: ConnectorState
+  roomId?: string
+  connectedAt?: string
+  lastEventAt?: string
+  nextRetryAt?: string
+  error?: ConnectorError
+  retryAttempt: number
+  pendingIngress: number
+  /** Runtime counters (reset on backend restart); not unique audience statistics. */
+  counters: { received: number; persisted: number; duplicates: number; ignored: number; invalid: number; dropped: number; ingestErrors: number }
+}
+
 export interface SessionState {
   session: Session
   statistics: { events: Partial<Record<EventStatus, number>>; responses: Partial<Record<ResponseStatus, number>> }
   currentResponse: LiveResponse | null
+  /** Present for live (TikTok) sessions only. */
+  connector?: ConnectorStatus
 }
 
 export type AckStatus = 'playing' | 'completed' | 'failed'

@@ -24,11 +24,9 @@ import { clockText, ProgramFrame, Segmented, useToast } from '../ui/controls.tsx
 import { EventFeed } from './live/EventFeed.tsx'
 import { InjectPanel } from './live/InjectPanel.tsx'
 import { Inspector } from './live/Inspector.tsx'
+import { ProblemNotice, type Problem } from './live/ProblemNotice.tsx'
+import { ResponseStatus } from './live/ResponseStatus.tsx'
 import { SessionSetup } from './live/SessionSetup.tsx'
-
-type Problem =
-  | { kind: 'conflict'; message: string; active: Session | null }
-  | { kind: 'unavailable' | 'error' | 'failed'; message: string }
 
 const aspectOf = (a: string): OutputAspect => (a === '9:16' ? '9:16' : '16:9')
 
@@ -344,25 +342,7 @@ export function LiveSimulationPage() {
         </div>
 
         <footer className="programFoot">
-          <div className="responseStatus" aria-live="polite">
-            <span className={'dot ' + (p?.responseId ? (p.mode === 'silent' ? 'reacting' : 'speaking') : current?.status === 'generating' ? 'reacting' : 'idle')} />
-            {p?.responseId ? (
-              <span>
-                <b>{p.stage === 'loading' ? 'Preparing audio' : p.mode === 'silent' ? 'Reacting' : 'Speaking'}</b> · {p.intent} · {p.emotion}
-                {p.mode === 'text' ? <em> subtitle only</em> : p.mode === 'audio' ? <em> audio</em> : null}
-              </span>
-            ) : current?.status === 'generating' ? (
-              <span>
-                <b>Backend is preparing a response…</b>
-              </span>
-            ) : (
-              <span>
-                <b>Living Idle</b>
-                {running ? ' · waiting for the audience' : ' · preview'}
-              </span>
-            )}
-            {waiting ? <span className="queued">{waiting} waiting</span> : null}
-          </div>
+          <ResponseStatus p={p} current={current} idle={running ? ' · waiting for the audience' : ' · preview'} waiting={waiting} />
           <div className="programTools">
             <label className="miniToggle">
               <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />
@@ -411,35 +391,6 @@ export function LiveSimulationPage() {
         )}
       </aside>
       {toast}
-    </div>
-  )
-}
-
-function ProblemNotice({ problem, onEndOther, onDismiss }: { problem: Problem; onEndOther(id: string): void; onDismiss(): void }) {
-  const title = { conflict: 'Session conflict', unavailable: 'Provider unavailable', error: 'Could not start', failed: 'Session failed' }[problem.kind]
-  return (
-    <div className={'notice ' + (problem.kind === 'conflict' ? 'warn' : 'error') + ' compact'} role="alert">
-      <Icon name="alert" />
-      <div>
-        <b>{title}</b>
-        <p>{problem.message}</p>
-        {problem.kind === 'conflict' && problem.active ? (
-          <p>
-            Active: {problem.active.characterSnapshot.name} · {problem.active.engine === 'ai' ? 'Real AI' : 'Mock AI'} · started {new Date(problem.active.startedAt).toLocaleTimeString()}
-          </p>
-        ) : null}
-        {problem.kind === 'unavailable' ? <p>The backend refused this configuration; nothing was started and no fallback was used.</p> : null}
-      </div>
-      <div className="noticeActions">
-        {problem.kind === 'conflict' && problem.active ? (
-          <button className="stopBtn" onClick={() => onEndOther(problem.active!._id)}>
-            End it
-          </button>
-        ) : null}
-        <button className="iconBtn small" title="Dismiss" onClick={onDismiss}>
-          <Icon name="close" />
-        </button>
-      </div>
     </div>
   )
 }

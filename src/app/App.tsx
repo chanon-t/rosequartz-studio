@@ -9,6 +9,7 @@ import { ScenesPage } from '../pages/ScenesPage.tsx'
 import { PlaygroundPage } from '../pages/PlaygroundPage.tsx'
 import { LiveSimulationPage } from '../pages/LiveSimulationPage.tsx'
 import { LiveStudioPage } from '../pages/LiveStudioPage.tsx'
+import { BroadcastOutputPage } from '../pages/BroadcastOutputPage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { navigate, ROUTES, useRoute, type Route } from './router.ts'
 
@@ -33,7 +34,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Broadcast',
     items: [
       { id: 'live', label: 'Live Simulation', hint: 'Rehearse with mock viewers', icon: 'monitor' },
-      { id: 'studio', label: 'Live Studio', hint: 'Real broadcast · not yet available', icon: 'broadcast', later: true },
+      { id: 'studio', label: 'Live Studio', hint: 'Real TikTok LIVE', icon: 'broadcast' },
     ],
   },
 ]
@@ -52,11 +53,24 @@ function Page({ route }: { route: Route }): ReactNode {
       return <LiveStudioPage />
     case 'settings':
       return <SettingsPage />
+    case 'output':
+      return null
   }
 }
 
 export function App() {
   const route = useRoute()
+  // The broadcast output is a separate, clean page with its own runtime (OBS Browser Source).
+  if (route === 'output')
+    return (
+      <RuntimeProvider>
+        <BroadcastOutputPage />
+      </RuntimeProvider>
+    )
+  return <Shell route={route} />
+}
+
+function Shell({ route }: { route: Route }) {
   const { navCollapsed } = useStudio()
   const [narrow, setNarrow] = useState(() => globalThis.innerWidth < 1180)
   useEffect(() => {

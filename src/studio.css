@@ -413,3 +413,48 @@ dialog#modal form > input { background: #0f0d12; color: var(--text); border-colo
 .saveBar { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .saveBar .note { margin: 0; }
 .saveActions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ----- Live Studio ----- */
+.ghostBtn.small { min-height: 32px; padding: 0 11px; font-size: 13px; border-radius: 9px; }
+.ghostBtn.small svg { width: 15px; height: 15px; }
+.connectorTag { display: inline-flex; align-items: center; gap: 7px; font-size: 13px !important; font-weight: 600; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--hair-2); }
+.connectorTag i, .connectorState i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6c6578; }
+.t-ok i { background: var(--ok); box-shadow: 0 0 0 3px #58d38c26; }
+.t-busy i { background: var(--accent); animation: blink 1.2s ease-in-out infinite; }
+.t-warn i { background: var(--warn); animation: blink 1.2s ease-in-out infinite; }
+.t-bad i { background: var(--live); }
+.connectorTag.t-bad { color: #ff9aa6; border-color: #ff5b6e55; }
+.connectorTag.t-warn { color: #e9cf8f; }
+.connectorPanel { margin: 16px 20px 4px; padding: 13px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--hair-2); display: flex; flex-direction: column; gap: 8px; }
+.connectorPanel.t-bad { border-color: #ff5b6e55; background: #2a1419; }
+.connectorPanel.t-warn { border-color: #f0b75c55; }
+.connectorHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.connectorState { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.connectorState b { font-size: 14.5px; font-weight: 650; }
+.connectorState small { font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connectorActions { display: flex; gap: 6px; flex: none; }
+.connectorDetail { font-size: 12.5px; color: var(--text-2); line-height: 1.5; overflow-wrap: anywhere; }
+.connectorError { font-size: 12.5px; color: #ffb3bc; line-height: 1.5; }
+.connectorCounts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-3); }
+.connectorCounts b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 650; }
+.outputPanel { border-bottom: 1px solid var(--hair); }
+.outputPanelBody { padding: 0 20px 14px; }
+.outputUrl { display: flex; align-items: center; gap: 8px; }
+.outputUrl code { flex: 1; min-width: 0; font-size: 12px; color: var(--text-2); background: #15121a; border: 1px solid var(--hair); border-radius: 8px; padding: 7px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outputActions { display: flex; gap: 8px; margin-top: 8px; }
+.outputPanel .note, .outputPanelBody .note { margin-top: 8px; }
+.monitorNote { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-3); }
+.monitorNote svg { width: 15px; height: 15px; }
+.notice.rejoined { margin-top: 16px; }
+
+/* ----- Broadcast output (#/output, OBS Browser Source) ----- */
+html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
+.outputPage { position: fixed; inset: 0; background: #000; }
+.outputPage .programArea { inset: 0; }
+.outputPage .programFrame { border-radius: 0; box-shadow: none; }
+.outputStandby { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: #000; }
+.outputStandby span { font-size: 13px; color: #ffffff38; letter-spacing: .02em; }
+.outputUnlock { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 4; padding: 8px 14px; border-radius: 10px; background: #2c2537f2; border: 1px solid #ffffff22; color: #fff; font-size: 14px; }
+/* Subtitles scale with the output frame (OBS renders it at 1080 × 1920), not with the Studio UI. */
+.outputPage .caption { font-size: 2.5cqh; padding: .8cqh 1.6cqh .9cqh; border-radius: 1cqh; bottom: 6%; }
+.outputPage .programFrame.landscape .caption { font-size: 3.4cqh; }

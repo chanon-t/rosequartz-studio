@@ -49,7 +49,7 @@ const Row = memo(function Row({ e, start, origin }: { e: LiveEvent; start: numbe
   )
 })
 
-export function EventFeed({ events, start, origins }: { events: readonly LiveEvent[]; start: number; origins: ReadonlyMap<string, LiveEventOrigin> }) {
+export function EventFeed({ events, start, origins, empty }: { events: readonly LiveEvent[]; start: number; origins: ReadonlyMap<string, LiveEventOrigin>; empty?: string }) {
   const [showLikes, setShowLikes] = useState(true)
   const list = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
@@ -79,7 +79,7 @@ export function EventFeed({ events, start, origins }: { events: readonly LiveEve
         {shown.length ? (
           shown.map((e) => <Row key={e._id} e={e} start={start} origin={origins.get(e.externalEventId)} />)
         ) : (
-          <li className="feedEmpty">Events sent to the backend appear here. Use the quick events below or turn on the auto audience.</li>
+          <li className="feedEmpty">{empty ?? 'Events sent to the backend appear here. Use the quick events below or turn on the auto audience.'}</li>
         )}
       </ol>
     </div>

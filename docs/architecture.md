@@ -1,7 +1,8 @@
 # Studio architecture (Phase 5.2: backend integration)
 
 RoseQuartz Studio has three kinds of work in separate pages. **Studio** covers assets: Characters, Scenes and the
-Playground workspace. **Broadcast** covers operation: Live Simulation now, Live Studio later. **Settings** holds the
+Playground workspace. **Broadcast** covers operation: Live Simulation (mock viewers) and Live Studio (real TikTok LIVE), plus the
+broadcast output page for OBS. **Settings** holds the
 backend connection, renderer information and local data. A hash router (`src/app/router.ts`) shows one page at a time.
 
 The backend (`rosequartz-api`) is the single source of truth for characters, voice profiles, outfits, scenes, live
@@ -123,6 +124,38 @@ ResponsePlayback ── intent + emotion + speak → BehaviorController (existin
   - Behavior is semantic only. The Behavior Controller keeps the active voice across its own speech transitions,
     and playback calls `run()` once per response, so audio is never reset mid-speech.
 - The backend owns scheduling: there is no frontend response queue.
+
+## Live Studio and the broadcast output
+
+Live Studio uses the same pieces as Live Simulation (`BackendLiveSession`, `ResponsePlayback`, `createLiveRuntime`,
+the session setup, event feed and inspector). Only the event source differs: a live session (`mode: live`,
+`tiktokUsername`) receives real events from the backend's TikTok connector; the Studio sends none. Its snapshots add
+`connector` (state, safe error code, retry, counters), shown independently of the response status, with the backend's
+disconnect and reconnect routes.
+
+**One playback owner.** The backend accepts repeated acknowledgements, so it cannot tell two players apart; the
+Studio designates exactly one owner per session:
+
+| Session | Owner (plays audio, drives lip sync, acknowledges) | Followers |
+| --- | --- | --- |
+| Test (Live Simulation) | the Live Simulation tab | none |
+| Live (Live Studio) | the broadcast output (`#/output`) | Live Studio (muted monitor); extra output windows in the same browser |
+
+- What goes on air carries its own audio, so speech and lip sync are in step in OBS (which captures a Browser
+  Source's audio directly).
+- A follower (`ResponsePlayback` with `role: 'follower'`) performs only a response the owner has already started
+  (`playing`), with a muted copy of the audio for lip sync (volume is applied after the analyser), and never
+  acknowledges. Opening, closing or reloading Live Studio therefore never duplicates or resets speech, and Live
+  Studio can rejoin a running live session. Leaving the page detaches; only **End** ends the session.
+- Output windows in one browser elect the owner with a Web Lock (`OUTPUT_LOCK`); the others mirror silently and take
+  over if the owner closes. An OBS source and a browser window do not share locks: use one output per session.
+- The owner recovers from its own reload: a response already `playing` that it never started is acknowledged
+  `failed` (`playback_interrupted`), so the session continues instead of hitting the acknowledgement timeout.
+- The output polls `GET /sessions?mode=live` while on standby, stages the session's visual snapshot (camera,
+  pose, aspect ratio from the session) before following its SSE stream, and returns to standby when it ends. Light
+  and caption settings travel in the output URL, since an OBS source has its own storage.
+- If a response stays `ready` for 8 s, Live Studio warns that no output is playing responses (the backend fails the
+  session after two minutes without an acknowledgement).
 
 ## Voices (`src/pages/characters/VoiceSettings.tsx`)
 

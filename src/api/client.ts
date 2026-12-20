@@ -5,6 +5,7 @@ import type {
   AssetDownload,
   AssetRef,
   Character,
+  ConnectorStatus,
   CharacterInput,
   EventInput,
   Health,
@@ -129,6 +130,10 @@ export const api = {
   streamUrl: (id: string) => apiUrl(sessionPath(id) + '/stream'),
   ack: (id: string, responseId: string, status: AckStatus, reason?: string) =>
     json<LiveResponse>(`${sessionPath(id)}/responses/${enc(responseId)}/ack`, body('POST', reason ? { status, reason: reason.slice(0, 200) } : { status })),
+  // TikTok connector of a live session (session creation does not mean connected)
+  connector: (id: string) => json<ConnectorStatus>(sessionPath(id) + '/connector'),
+  disconnectConnector: (id: string) => json<ConnectorStatus>(sessionPath(id) + '/connector/disconnect', { method: 'POST' }),
+  reconnectConnector: (id: string) => json<ConnectorStatus>(sessionPath(id) + '/connector/reconnect', { method: 'POST' }),
   /** Generated speech for a response (API-relative URL from the response). */
   audio: async (url: string, signal?: AbortSignal): Promise<Blob> => (await send(url, { signal, cache: 'no-store' })).blob(),
 }

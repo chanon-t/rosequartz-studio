@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AckStatus, Character, LiveResponse, Scene } from '../src/api/types.ts'
 import type { BehaviorRequest, BehaviorState } from '../src/engine/behavior/BehaviorController.ts'
 import { toEventInput } from '../src/live/events.ts'
-import { PLAYBACK_LIMITS, ResponsePlayback, textDurationMs } from '../src/live/responsePlayback.ts'
+import { checkTikTokUsername, outputUrl, parseOutputParams } from '../src/live/output.ts'
+import { PLAYBACK_LIMITS, ResponsePlayback, textDurationMs, type PlaybackOptions } from '../src/live/responsePlayback.ts'
 import { DEFAULT_SESSION, resolveSelection } from '../src/studio/session.ts'
 
 function response(id: string, patch: Partial<LiveResponse> = {}): LiveResponse {
@@ -21,9 +22,10 @@ function response(id: string, patch: Partial<LiveResponse> = {}): LiveResponse {
   }
 }
 
-function harness() {
+function harness(options: Omit<PlaybackOptions, 'tickMs'> = {}) {
   let now = 0
   const acks: [string, AckStatus][] = []
+  const errors: string[] = []
   const runs: BehaviorRequest[] = []
   const player = { playing: false, time: 0, duration: 0, loaded: 0, stops: 0, async load() { player.loaded++ }, stop() { player.stops++; player.playing = false }, setLoop() {} }
   const playback = new ResponsePlayback(
@@ -33,13 +35,13 @@ function harness() {
       fetchAudio: async () => new Blob(['RIFF']),
       ack: async (id, status) => { acks.push([id, status]) },
       clock: () => now,
-      error: () => {},
+      error: (m) => { errors.push(m) },
       changed: () => {},
     },
-    { tickMs: 0 },
+    { tickMs: 0, ...options },
   )
   const flush = () => new Promise((r) => setTimeout(r, 0))
-  return { playback, acks, runs, player, flush, advance: (ms: number) => { now += ms; playback.tick(now) } }
+  return { playback, acks, errors, runs, player, flush, advance: (ms: number) => { now += ms; playback.tick(now) } }
 }
 
 describe('ResponsePlayback', () => {
@@ -95,6 +97,87 @@ describe('ResponsePlayback', () => {
     await h.flush()
     expect(h.acks).toEqual([['r5', 'playing']])
     expect(h.runs.at(-1)).toEqual({ intent: 'idle' })
+  })
+})
+
+describe('playback roles', () => {
+  const wall = Date.parse('2026-12-20T10:00:10Z')
+
+  it('a follower mirrors what the owner plays, without acknowledgements', async () => {
+    const h = harness({ role: 'follower', wallClock: () => wall })
+    const r = response('f1', { text: 'สวัสดีค่ะ' })
+    h.playback.offer(r) // ready: the owner has not started it yet
+    expect(h.runs).toHaveLength(0)
+    h.playback.offer({ ...r, status: 'playing', playedAt: new Date(wall - 300).toISOString() })
+    h.playback.offer({ ...r, status: 'playing', playedAt: new Date(wall - 300).toISOString() })
+    expect(h.runs.filter((x) => x.intent === 'talking')).toHaveLength(1)
+    expect(h.playback.status().subtitle).toBe('สวัสดีค่ะ')
+    h.advance(textDurationMs('สวัสดีค่ะ') + 1)
+    await h.flush()
+    expect(h.acks).toEqual([])
+    expect(h.playback.status().performed).toBe(1)
+  })
+
+  it('a follower skips a response that finished before it joined, and replaces an older one', async () => {
+    const h = harness({ role: 'follower', wallClock: () => wall })
+    h.playback.offer(response('old', { status: 'playing', text: 'a', playedAt: new Date(wall - 60_000).toISOString() }))
+    expect(h.runs).toHaveLength(0)
+    h.playback.offer(response('f2', { status: 'playing', text: 'first', playedAt: new Date(wall).toISOString() }))
+    h.playback.offer(response('f3', { status: 'playing', text: 'second', playedAt: new Date(wall).toISOString(), behavior: { intent: 'laugh', emotion: 'happy', speak: false } }))
+    expect(h.playback.status().responseId).toBe('f3')
+    expect(h.runs.at(-1)).toMatchObject({ intent: 'laugh' })
+    await h.flush()
+    expect(h.acks).toEqual([])
+  })
+
+  it('a follower fails quietly when its muted copy cannot start', async () => {
+    const h = harness({ role: 'follower', wallClock: () => wall })
+    h.playback.offer(response('f4', { status: 'playing', playedAt: new Date(wall).toISOString(), behavior: { intent: 'talking', emotion: 'happy', speak: true }, audio: { mimeType: 'audio/wav', bytes: 4, url: '/v1/a' } }))
+    await h.flush()
+    await h.flush()
+    h.advance(PLAYBACK_LIMITS.startMs + 1)
+    await h.flush()
+    expect(h.acks).toEqual([])
+    expect(h.errors).toEqual([])
+    expect(h.playback.status().responseId).toBeNull()
+  })
+
+  it('an owner recovering orphans reports a response left playing by its reload as failed, once', async () => {
+    const h = harness({ recoverOrphans: true })
+    const r = response('o1', { status: 'playing', text: 'x' })
+    h.playback.offer(r)
+    h.playback.offer(r)
+    await h.flush()
+    expect(h.runs).toHaveLength(0)
+    expect(h.acks).toEqual([['o1', 'failed']])
+    // The next ready response plays normally.
+    h.playback.offer(response('o2', { text: 'y' }))
+    await h.flush()
+    expect(h.acks.at(-1)).toEqual(['o2', 'playing'])
+  })
+
+  it('without orphan recovery an unknown playing response is left alone (Live Simulation)', async () => {
+    const h = harness()
+    h.playback.offer(response('o3', { status: 'playing', text: 'x' }))
+    await h.flush()
+    expect(h.acks).toEqual([])
+    expect(h.runs).toHaveLength(0)
+  })
+})
+
+describe('broadcast output settings', () => {
+  it('round-trips light, captions and aspect through the output URL', () => {
+    const url = outputUrl({ light: { theme: 2, brightness: 120, angle: -40 }, captions: false, aspect: '16:9' }, 'http://localhost:5173/?renderer=gpu#/studio')
+    expect(url).toBe('http://localhost:5173/?renderer=gpu#/output?light=2%2C120%2C-40&captions=0&aspect=16%3A9')
+    expect(parseOutputParams(url.slice(url.indexOf('#')))).toEqual({ light: { theme: 2, brightness: 120, angle: -40 }, captions: false, aspect: '16:9' })
+    expect(parseOutputParams('#/output')).toMatchObject({ captions: true, aspect: '9:16' })
+  })
+
+  it('normalizes TikTok usernames like the backend and rejects links', () => {
+    expect(checkTikTokUsername(' @Rose.Quartz_ ')).toEqual({ username: 'rose.quartz_', problem: '' })
+    expect(checkTikTokUsername('https://www.tiktok.com/@rose').problem).not.toBe('')
+    expect(checkTikTokUsername('rose.').problem).not.toBe('')
+    expect(checkTikTokUsername('').problem).not.toBe('')
   })
 })
 

@@ -9,6 +9,12 @@
 // The backend owns scheduling; this class never queues. A response ID is performed at most
 // once per session, so duplicate SSE snapshots, reconnects and React renders cannot replay
 // audio. Behavior is semantic only (intent, emotion, speak): no bones are touched here.
+//
+// Roles. Exactly one view per session is the playback owner: it performs `ready` responses and
+// sends every acknowledgement. A follower (the Live Studio monitor) mirrors the response the
+// owner is already playing (status `playing`), with its own muted copy of the audio for lip
+// sync, and never acknowledges. The backend accepts repeated acknowledgements, so it cannot
+// tell owners apart: designating one owner is the Studio's job (see BroadcastOutputPage).
 // Framework independent.
 import type { AckStatus, Emotion, Intent, LiveResponse } from '../api/types.ts'
 import type { BehaviorRequest, BehaviorState } from '../engine/behavior/BehaviorController.ts'
@@ -35,6 +41,7 @@ export interface PlaybackStatus {
   audio: { playing: boolean; time: number; duration: number }
   /** Responses performed this session. */
   performed: number
+  role: PlaybackRole
 }
 
 /** Reading time for subtitle-only speech (Thai ≈ 13 characters per second). */
@@ -52,6 +59,25 @@ export const PLAYBACK_LIMITS = {
   /** Return to Living Idle after this long without a new response. */
   restMs: 900,
 } as const
+
+export type PlaybackRole = 'owner' | 'follower'
+
+export interface PlaybackOptions {
+  /** Internal timer period; 0 disables it (tests call tick()). */
+  tickMs?: number
+  role?: PlaybackRole
+  /**
+   * Owner only. A response already `playing` that this owner never started can only have been
+   * orphaned by a reload of this owner (it is the only one that plays): report it failed so
+   * the session continues instead of waiting for the acknowledgement timeout.
+   */
+  recoverOrphans?: boolean
+  /** Wall clock (ms since epoch), compared with the backend's playedAt. */
+  wallClock?: () => number
+}
+
+/** A follower skips responses that started this long before (plus their length) it saw them. */
+const FOLLOW_GRACE_MS = 1500
 
 interface Active {
   response: LiveResponse
@@ -79,9 +105,15 @@ export class ResponsePlayback {
   private stopped = false
   private readonly unsubscribe: () => void
   private readonly ports: PlaybackPorts
+  readonly role: PlaybackRole
+  private readonly recoverOrphans: boolean
+  private readonly wallClock: () => number
 
-  constructor(ports: PlaybackPorts, { tickMs = 100 }: { tickMs?: number } = {}) {
+  constructor(ports: PlaybackPorts, { tickMs = 100, role = 'owner', recoverOrphans = false, wallClock = Date.now }: PlaybackOptions = {}) {
     this.ports = ports
+    this.role = role
+    this.recoverOrphans = role === 'owner' && recoverOrphans
+    this.wallClock = wallClock
     this.unsubscribe = ports.behavior.subscribe((s) => { this.bstate = s })
     if (tickMs > 0) this.timer = setInterval(() => this.tick(), tickMs)
   }
@@ -90,9 +122,34 @@ export class ResponsePlayback {
   offer(r: LiveResponse | null): void {
     if (this.stopped || !r) return
     if (this.active && this.active.response._id === r._id) return
+    if (this.role === 'follower') return this.follow(r)
+    if (r.status === 'playing' && this.recoverOrphans && !this.active && !this.seen.has(r._id)) {
+      this.seen.add(r._id)
+      void this.ports.ack(r._id, 'failed', 'playback_interrupted').catch(() => {})
+      return
+    }
     // Only a ready response that was never performed starts. A response already "playing"
     // on the server but unknown here (e.g. another tab) is never replayed.
     if (r.status !== 'ready' || this.seen.has(r._id) || this.active) return
+    this.start(r)
+  }
+
+  /** Follower: mirror the response the owner is playing; a newer one replaces the current. */
+  private follow(r: LiveResponse): void {
+    if (r.status !== 'playing' || this.seen.has(r._id)) return
+    const played = r.playedAt ? Date.parse(r.playedAt) : NaN
+    const length = r.audio?.durationMs ?? (r.text ? textDurationMs(r.text) : PLAYBACK_LIMITS.reactMs)
+    if (Number.isFinite(played) && this.wallClock() - played > length + FOLLOW_GRACE_MS) {
+      // Joined after it (probably) finished: do not start it now.
+      this.seen.add(r._id)
+      return
+    }
+    const current = this.active
+    if (current) {
+      current.abort.abort()
+      this.ports.player.stop()
+      this.active = null
+    }
     this.start(r)
   }
 
@@ -133,6 +190,7 @@ export class ResponsePlayback {
   }
 
   private acknowledge(a: Active, status: AckStatus, reason?: string): void {
+    if (this.role === 'follower') return
     if (status === 'playing') {
       if (a.ackedPlaying) return
       a.ackedPlaying = true
@@ -154,7 +212,8 @@ export class ResponsePlayback {
   private fail(a: Active, reason: string, message: string): void {
     a.abort.abort()
     this.ports.player.stop()
-    this.ports.error(message)
+    // A follower's copy is only a monitor: it fails quietly (e.g. muted audio not unlocked).
+    if (this.role === 'owner') this.ports.error(message)
     // "failed" is valid from ready or playing; no "playing" is sent for unstarted audio.
     this.acknowledge(a, 'failed', reason)
     this.active = null
@@ -228,6 +287,7 @@ export class ResponsePlayback {
       subtitle: this.subtitle,
       audio: { playing: p.playing, time: p.time, duration: p.duration },
       performed: this.performed,
+      role: this.role,
     }
   }
 

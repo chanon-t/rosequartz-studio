@@ -1,7 +1,8 @@
 // One backend live session as seen by the Studio. The backend owns the event queue, decisions
 // and responses; this class only
 //   · follows the session through SSE state snapshots (reconciling with GET /state after errors),
-//   · sends mock audience events,
+//   · sends mock audience events (test sessions; live sessions get real events from the
+//     backend's TikTok connector),
 //   · hands currentResponse to ResponsePlayback and delivers its acknowledgements,
 //   · pages recent events/responses for the operator feed,
 //   · ends the session.
@@ -9,6 +10,7 @@
 import { api, ApiError, errorMessage } from '../api/client.ts'
 import type { AckStatus, LiveEvent, LiveResponse, Session, SessionState } from '../api/types.ts'
 import { toEventInput, type LiveEventInput, type LiveEventOrigin } from './events.ts'
+import type { PlaybackSessionPorts } from './createLiveRuntime.ts'
 import type { PlaybackStatus, ResponsePlayback } from './responsePlayback.ts'
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'closed'
@@ -29,11 +31,28 @@ export interface LiveSnapshot {
   /** Origin of events this tab sent (manual / auto), by externalEventId. */
   origins: ReadonlyMap<string, LiveEventOrigin>
   playback: PlaybackStatus
+  /** Mock events this tab sent (test sessions). */
   tallies: { sent: number; viewers: number; likes: number; coins: number }
+  /** Recorded events seen in the feed while this tab followed the session (any source). */
+  audience: AudienceTally
+}
+
+export interface AudienceTally {
+  events: number
+  viewers: number
+  comments: number
+  likes: number
+  gifts: number
+  follows: number
+}
+
+export interface LiveSessionOptions {
+  /** Page recent events and responses for an operator feed (off for the broadcast output). */
+  feed?: boolean
 }
 
 export interface LiveSessionDeps {
-  playback(ports: { ack(responseId: string, status: AckStatus, reason?: string): Promise<void>; fetchAudio(url: string, signal: AbortSignal): Promise<Blob>; changed(): void }): ResponsePlayback
+  playback(ports: PlaybackSessionPorts): ResponsePlayback
   error(message: string): void
   /** Coin value of a mock gift (for the operator's tally only). */
   giftValue(name: string): number
@@ -53,6 +72,10 @@ export class BackendLiveSession {
   private origins = new Map<string, LiveEventOrigin>()
   private tallies = { sent: 0, viewers: 0, likes: 0, coins: 0 }
   private viewers = new Set<string>()
+  private audience: AudienceTally = { events: 0, viewers: 0, comments: 0, likes: 0, gifts: 0, follows: 0 }
+  private counted = new Set<string>()
+  private audienceViewers = new Set<string>()
+  private readonly feed: boolean
   private source: EventSource | null = null
   private feedBusy = false
   private feedAgain = false
@@ -63,10 +86,11 @@ export class BackendLiveSession {
   readonly playback: ResponsePlayback
   private readonly deps: LiveSessionDeps
 
-  constructor(session: Session, deps: LiveSessionDeps) {
+  constructor(session: Session, deps: LiveSessionDeps, { feed = true }: LiveSessionOptions = {}) {
     this.id = session._id
     this.session = session
     this.deps = deps
+    this.feed = feed
     this.playback = deps.playback({
       ack: (rid, status, reason) => this.ack(rid, status, reason),
       fetchAudio: (url, signal) => api.audio(url, signal),
@@ -230,6 +254,7 @@ export class BackendLiveSession {
   // ----- feed -----
 
   private async refreshFeed(): Promise<void> {
+    if (!this.feed) return
     if (this.feedBusy) {
       this.feedAgain = true
       return
@@ -239,6 +264,7 @@ export class BackendLiveSession {
       const [events, responses] = await Promise.all([api.events(this.id, FEED_EVENTS), api.responses(this.id, FEED_RESPONSES)])
       this.events = events.reverse()
       this.responses = responses
+      this.count(this.events)
     } catch {
       /* the stream state still shows; the feed catches up on the next snapshot */
     } finally {
@@ -250,6 +276,23 @@ export class BackendLiveSession {
         setTimeout(() => void this.refreshFeed(), 250)
       }
     }
+  }
+
+  /** Add newly seen events to the audience tally (each event once). */
+  private count(events: readonly LiveEvent[]): void {
+    const a = { ...this.audience }
+    for (const e of events) {
+      if (this.counted.has(e._id)) continue
+      this.counted.add(e._id)
+      a.events++
+      this.audienceViewers.add(e.viewer.id)
+      if (e.type === 'comment') a.comments++
+      else if (e.type === 'like') a.likes += e.payload.count
+      else if (e.type === 'gift') a.gifts += e.payload.quantity
+      else if (e.type === 'follow') a.follows++
+    }
+    a.viewers = this.audienceViewers.size
+    this.audience = a
   }
 
   // ----- snapshots -----
@@ -283,6 +326,7 @@ export class BackendLiveSession {
       origins: this.origins,
       playback: this.playback.status(),
       tallies: { ...this.tallies },
+      audience: this.audience,
     }
   }
 }

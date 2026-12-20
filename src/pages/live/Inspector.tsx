@@ -2,6 +2,7 @@
 // avatar's local playback.
 import type { LiveResponse, ResponseStatus } from '../../api/types.ts'
 import type { LiveSnapshot } from '../../live/BackendLiveSession.ts'
+import { CONNECTOR_STATE } from '../../live/connector.ts'
 import type { AvatarStatus } from '../../live/createLiveRuntime.ts'
 import { Icon } from '../../playground/Icon.tsx'
 import { clockText } from '../../ui/controls.tsx'
@@ -28,6 +29,7 @@ export function Inspector({ snap, avatar, onClose }: { snap: LiveSnapshot; avata
   const t0 = Date.parse(s.startedAt)
   const ev = snap.state?.statistics.events ?? {}
   const rs = snap.state?.statistics.responses ?? {}
+  const c = snap.state?.connector
   const waiting = snap.events.filter((e) => e.status === 'pending' || e.status === 'deferred' || e.status === 'processing')
   const speech =
     p.mode === 'audio'
@@ -60,6 +62,8 @@ export function Inspector({ snap, avatar, onClose }: { snap: LiveSnapshot; avata
           <dd>{s.engine === 'ai' ? 'Real AI (paid)' : 'Mock AI'}</dd>
           <dt>Stream</dt>
           <dd>{snap.connection}</dd>
+          <dt>Playback</dt>
+          <dd>{p.role === 'owner' ? 'This tab (owner)' : 'Muted monitor · output owns playback'}</dd>
           <dt>Voice</dt>
           <dd>
             {s.characterSnapshot.voice.name} · {s.characterSnapshot.voice.provider}
@@ -85,6 +89,46 @@ export function Inspector({ snap, avatar, onClose }: { snap: LiveSnapshot; avata
           <dt>Response</dt>
           <dd>{p.responseId ? `${p.intent} · ${p.emotion} · ${p.responseId.slice(0, 8)}` : '—'}</dd>
         </dl>
+
+        {c ? (
+          <>
+            <h4>TikTok connector</h4>
+            <dl className="kv">
+              <dt>State</dt>
+              <dd>
+                {CONNECTOR_STATE[c.state]?.label ?? c.state}
+                {c.error ? ' · ' + c.error : ''}
+                {c.retryAttempt ? ' · retry ' + c.retryAttempt : ''}
+              </dd>
+              <dt>Account</dt>
+              <dd>@{c.username}</dd>
+              <dt>Room</dt>
+              <dd>{c.roomId ?? '—'}</dd>
+              <dt>Last event</dt>
+              <dd>{c.lastEventAt ? clockText(Date.parse(c.lastEventAt) - t0) : '—'}</dd>
+              <dt>Intake</dt>
+              <dd>{c.pendingIngress} buffered</dd>
+            </dl>
+            <div className="counters">
+              {(
+                [
+                  ['Received', c.counters.received],
+                  ['Stored', c.counters.persisted],
+                  ['Duplicate', c.counters.duplicates],
+                  ['Filtered', c.counters.ignored],
+                  ['Invalid', c.counters.invalid],
+                  ['Dropped', c.counters.dropped],
+                  ['Errors', c.counters.ingestErrors],
+                ] as const
+              ).map(([k, v]) => (
+                <div key={k}>
+                  <b>{v}</b>
+                  <span>{k}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
 
         <h4>Backend counters</h4>
         <div className="counters">

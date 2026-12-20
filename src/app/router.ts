@@ -1,8 +1,9 @@
-// Minimal hash router (no dependency): #/characters, #/live, …
+// Minimal hash router (no dependency): #/characters, #/live, … and #/output, the broadcast
+// output for OBS (rendered without the Studio shell).
 import { useSyncExternalStore } from 'react'
 import { isOfflineBuild } from '../engine/assets.ts'
 
-export const ROUTES = ['characters', 'scenes', 'playground', 'live', 'studio', 'settings'] as const
+export const ROUTES = ['characters', 'scenes', 'playground', 'live', 'studio', 'settings', 'output'] as const
 export type Route = (typeof ROUTES)[number]
 /** Live Simulation needs the backend; the portable offline export opens the Playground. */
 export const DEFAULT_ROUTE: Route = isOfflineBuild() ? 'playground' : 'live'

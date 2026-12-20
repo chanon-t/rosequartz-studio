@@ -1,7 +1,7 @@
 // Mock audience events. The manual controls and the automatic audience are event generators
 // only: every event they emit is sent to the backend session, which owns queueing, decisions
 // and responses. (Real platform events will be ingested by a backend connector, not here.)
-import type { EventInput } from '../api/types.ts'
+import type { EventInput, LiveEvent } from '../api/types.ts'
 
 export type LiveEventType = 'join' | 'comment' | 'like' | 'gift' | 'follow'
 export type LiveEventOrigin = 'manual' | 'auto' | 'platform'
@@ -89,7 +89,7 @@ export function toEventInput(e: LiveEventInput, id: string = crypto.randomUUID()
 }
 
 /** One-line description of a backend event. */
-export function describeBackendEvent(e: EventInput): string {
+export function describeBackendEvent(e: LiveEvent): string {
   switch (e.type) {
     case 'join':
       return 'joined the live'
