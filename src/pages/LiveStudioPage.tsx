@@ -2,22 +2,22 @@
 // the shared session and what the real pipeline still needs.
 import { navigate } from '../app/router.ts'
 import { Icon } from '../playground/Icon.tsx'
-import { describeSession } from '../studio/session.ts'
-import { useStudio } from '../studio/store.ts'
+import { describeSelection } from '../studio/session.ts'
+import { useSelection } from '../studio/useSelection.ts'
 import { PageHeader } from '../ui/controls.tsx'
 
 const PIPELINE: { stage: string; now: string; later: string; ready: boolean }[] = [
-  { stage: 'Event source', now: 'Mock viewers (manual + auto)', later: 'TikTok LIVE events', ready: false },
-  { stage: 'Live event interface', now: 'Join · Comment · Like · Gift · Follow', later: 'Same interface', ready: true },
-  { stage: 'Session controller', now: 'Queue · priority · throttling · lifecycle', later: 'Same controller', ready: true },
-  { stage: 'Decisions', now: 'Rule-based mock responses', later: 'LLM decision provider', ready: false },
-  { stage: 'Speech', now: 'Local audio paired with fixed lines · subtitles', later: 'Text-to-speech stream', ready: false },
+  { stage: 'Event source', now: 'Mock viewers (manual + auto) sent to the backend', later: 'TikTok LIVE connector (backend)', ready: false },
+  { stage: 'Backend session', now: 'Queue · priority · throttling · lifecycle (rosequartz-api)', later: 'Same session pipeline', ready: true },
+  { stage: 'Decisions and replies', now: 'Mock AI or real AI (Jev decisions, Gemini replies)', later: 'Same providers', ready: true },
+  { stage: 'Speech', now: 'Backend TTS (Paxa, Cartesia, Gemini) · subtitles', later: 'Same voices', ready: true },
+  { stage: 'Assets', now: 'Asset registry · versioned VRM and scenes from storage', later: 'Same registry', ready: true },
   { stage: 'Avatar behavior', now: 'Behavior Controller · expressions · animation · lip sync', later: 'Same runtime', ready: true },
   { stage: 'Output', now: 'Program preview in the studio', later: 'Stream output (e.g. OBS)', ready: false },
 ]
 
 export function LiveStudioPage() {
-  const { session } = useStudio()
+  const { config, sel } = useSelection()
   return (
     <div className="pageScroll">
       <div className="readable">
@@ -35,7 +35,7 @@ export function LiveStudioPage() {
         </div>
 
         <h2 className="sectionTitle">Shared session</h2>
-        <p className="body">{describeSession(session)}</p>
+        <p className="body">{describeSelection(sel, config.aspect)}</p>
         <p className="note">Session setup is shared: what you configure for simulation is what Live Studio will put on air.</p>
 
         <h2 className="sectionTitle">Pipeline readiness</h2>

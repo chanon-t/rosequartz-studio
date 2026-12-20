@@ -1,50 +1,64 @@
-// Viewer event feed with the pipeline status of every event.
+// Viewer event feed: events as recorded by the backend, with their processing status.
 import { memo, useLayoutEffect, useRef, useState } from 'react'
-import { describeEvent, type LiveEventType } from '../../live/events.ts'
-import type { EventRecord, EventStatus } from '../../live/LiveSessionController.ts'
+import type { EventStatus, LiveEvent } from '../../api/types.ts'
+import { describeBackendEvent, type LiveEventOrigin, type LiveEventType } from '../../live/events.ts'
 import { Icon, type IconName } from '../../playground/Icon.tsx'
 import { clockText } from '../../ui/controls.tsx'
 
 export const EVENT_ICON: Record<LiveEventType, IconName> = { join: 'userPlus', comment: 'message', like: 'heart', gift: 'gift', follow: 'star' }
-const STATUS_LABEL: Record<EventStatus, string> = {
-  received: 'Received',
-  ignored: 'Ignored',
-  queued: 'Queued',
-  processing: 'Responding',
-  completed: 'Done',
-  dropped: 'Dropped',
+
+/** Backend status → label and badge style (existing feed styles). */
+export const EVENT_STATUS: Record<EventStatus, { label: string; style: string }> = {
+  pending: { label: 'Queued', style: 'queued' },
+  deferred: { label: 'Deferred', style: 'queued' },
+  processing: { label: 'Deciding', style: 'processing' },
+  handled: { label: 'Answered', style: 'completed' },
+  ignored: { label: 'Ignored', style: 'ignored' },
+  expired: { label: 'Expired', style: 'ignored' },
+  cancelled: { label: 'Cancelled', style: 'ignored' },
+  blocked: { label: 'Blocked', style: 'dropped' },
+  failed: { label: 'Failed', style: 'dropped' },
 }
 
-const Row = memo(function Row({ r, start }: { r: EventRecord; start: number }) {
-  const e = r.event
+function note(e: LiveEvent): string {
+  const d = e.decision
+  if (!d) return ''
+  const reason = d.reason.replaceAll('_', ' ')
+  return d.mode === 'ignore' || d.mode === 'defer' ? reason : `${d.mode} · ${d.intent} · ${d.emotion}${reason ? ' · ' + reason : ''}`
+}
+
+const Row = memo(function Row({ e, start, origin }: { e: LiveEvent; start: number; origin: LiveEventOrigin | undefined }) {
+  const s = EVENT_STATUS[e.status] ?? { label: e.status, style: 'ignored' }
+  const text = note(e)
   return (
-    <li className={'feedRow ' + e.type + ' s-' + r.status}>
+    <li className={'feedRow ' + e.type + ' s-' + s.style}>
       <span className="feedIcon">
         <Icon name={EVENT_ICON[e.type]} />
       </span>
       <span className="feedBody">
         <span className="feedTop">
           <b>{e.viewer.name}</b>
-          <time>{clockText(e.at - start)}</time>
-          {e.origin === 'auto' ? <span className="origin">auto</span> : null}
+          <time>{clockText(Date.parse(e.receivedAt) - start)}</time>
+          {origin === 'auto' ? <span className="origin">auto</span> : null}
         </span>
-        <span className={'feedText' + (e.type === 'comment' ? ' said' : '')}>{describeEvent(e)}</span>
-        {r.note ? <span className="feedNote" title={r.note}>{(r.merged ? 'Merged · ' : '') + r.note}</span> : null}
+        <span className={'feedText' + (e.type === 'comment' ? ' said' : '')}>{describeBackendEvent(e)}</span>
+        {text ? <span className="feedNote" title={text}>{text}</span> : null}
       </span>
-      <span className={'status s-' + r.status}>{STATUS_LABEL[r.status]}</span>
+      <span className={'status s-' + s.style}>{s.label}</span>
     </li>
   )
 })
 
-export function EventFeed({ events, start }: { events: readonly EventRecord[]; start: number }) {
+export function EventFeed({ events, start, origins }: { events: readonly LiveEvent[]; start: number; origins: ReadonlyMap<string, LiveEventOrigin> }) {
   const [showLikes, setShowLikes] = useState(true)
   const list = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
-  const shown = showLikes ? events : events.filter((r) => r.event.type !== 'like')
+  const shown = showLikes ? events : events.filter((r) => r.type !== 'like')
+  const last = shown.at(-1)
   useLayoutEffect(() => {
     const el = list.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [shown.length, shown.at(-1)])
+  }, [shown.length, last?._id, last?.status])
   return (
     <div className="feed">
       <div className="feedHead">
@@ -62,7 +76,11 @@ export function EventFeed({ events, start }: { events: readonly EventRecord[]; s
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
         }}
       >
-        {shown.length ? shown.map((r) => <Row key={r.event.id} r={r} start={start} />) : <li className="feedEmpty">Events from the audience appear here. Use the quick actions below or turn on the auto audience.</li>}
+        {shown.length ? (
+          shown.map((e) => <Row key={e._id} e={e} start={start} origin={origins.get(e.externalEventId)} />)
+        ) : (
+          <li className="feedEmpty">Events sent to the backend appear here. Use the quick events below or turn on the auto audience.</li>
+        )}
       </ol>
     </div>
   )

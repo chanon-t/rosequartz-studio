@@ -1,6 +1,7 @@
-// Unified live event interface. Every source (manual mock controls, the automatic mock
-// generator, a future TikTok adapter) produces these same shapes and hands them to the
-// session controller through one `emit` function.
+// Mock audience events. The manual controls and the automatic audience are event generators
+// only: every event they emit is sent to the backend session, which owns queueing, decisions
+// and responses. (Real platform events will be ingested by a backend connector, not here.)
+import type { EventInput } from '../api/types.ts'
 
 export type LiveEventType = 'join' | 'comment' | 'like' | 'gift' | 'follow'
 export type LiveEventOrigin = 'manual' | 'auto' | 'platform'
@@ -18,8 +19,6 @@ interface Base<T extends LiveEventType> {
 export type JoinInput = Base<'join'>
 export interface CommentInput extends Base<'comment'> {
   text: string
-  /** Operator override: answer with this speech line instead of the rule-based choice. */
-  replyLineId?: string
 }
 export interface LikeInput extends Base<'like'> {
   count: number
@@ -34,16 +33,6 @@ export type FollowInput = Base<'follow'>
 
 /** What a source emits. */
 export type LiveEventInput = JoinInput | CommentInput | LikeInput | GiftInput | FollowInput
-
-/** What the pipeline works with: the input plus identity, origin and arrival time. */
-export type LiveEvent = LiveEventInput & {
-  id: string
-  origin: LiveEventOrigin
-  /** Source label, e.g. "Manual" or "Auto generator". */
-  source: string
-  /** Arrival time (ms, session clock). */
-  at: number
-}
 
 export type Emit = (input: LiveEventInput, origin: LiveEventOrigin, source: string) => void
 
@@ -81,3 +70,36 @@ export function describeEvent(e: LiveEventInput): string {
 }
 
 export const viewerNamed = (name: string): Viewer => ({ id: name.trim().toLowerCase(), name: name.trim() })
+
+/** The backend event body for a generated event. Each call gets a new idempotency key. */
+export function toEventInput(e: LiveEventInput, id: string = crypto.randomUUID()): EventInput {
+  const base = { externalEventId: id, source: 'mock' as const, viewer: { id: e.viewer.id.slice(0, 150) || 'viewer', name: e.viewer.name.slice(0, 80) || 'Viewer' } }
+  switch (e.type) {
+    case 'comment':
+      return { ...base, type: 'comment', payload: { text: e.text.trim().slice(0, 1000) } }
+    case 'like':
+      return { ...base, type: 'like', payload: { count: Math.max(1, Math.min(10000, Math.round(e.count))) } }
+    case 'gift':
+      return { ...base, type: 'gift', payload: { name: e.gift.slice(0, 100), quantity: Math.max(1, Math.min(1000, Math.round(e.quantity))) } }
+    case 'join':
+      return { ...base, type: 'join', payload: {} }
+    case 'follow':
+      return { ...base, type: 'follow', payload: {} }
+  }
+}
+
+/** One-line description of a backend event. */
+export function describeBackendEvent(e: EventInput): string {
+  switch (e.type) {
+    case 'join':
+      return 'joined the live'
+    case 'comment':
+      return e.payload.text
+    case 'like':
+      return `sent ${e.payload.count} like${e.payload.count === 1 ? '' : 's'}`
+    case 'gift':
+      return `sent ${e.payload.name} ×${e.payload.quantity}`
+    case 'follow':
+      return 'followed'
+  }
+}

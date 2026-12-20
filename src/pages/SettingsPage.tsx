@@ -1,6 +1,7 @@
 // Settings: renderer information and local data. Everything stays in this browser.
 import { LIP_SYNC_KEY } from '../data/lipsync.ts'
-import { speechLibrary } from '../live/speech.ts'
+import { API_BASE } from '../api/client.ts'
+import { catalog as catalogStore, useCatalog } from '../studio/catalog.ts'
 import { Icon } from '../playground/Icon.tsx'
 import { FORCE_CPU, useRuntime } from '../runtime/RuntimeContext.tsx'
 import { studio } from '../studio/store.ts'
@@ -10,6 +11,8 @@ const IDLE_KEY = 'rosequartz.motion.v1'
 
 export function SettingsPage() {
   const rt = useRuntime()
+  const catalog = useCatalog()
+  const h = catalog.health
   const [toast, notify] = useToast()
   const ask = (msg: string, fn: () => void, done: string) => {
     if (!confirm(msg)) return
@@ -26,7 +29,28 @@ export function SettingsPage() {
   return (
     <div className="pageScroll">
       <div className="readable">
-        <PageHeader title="Settings" subtitle="Rendering and data stored in this browser. RoseQuartz Studio runs locally and uses no network services." />
+        <PageHeader title="Settings" subtitle="Backend connection, rendering and data stored in this browser." />
+
+        <h2 className="sectionTitle">Backend</h2>
+        <dl className="facts wide">
+          <dt>API</dt>
+          <dd>
+            <code>{API_BASE}</code> · set with <code>VITE_API_BASE_URL</code>
+          </dd>
+          <dt>Status</dt>
+          <dd>{catalog.status === 'ready' && h ? `Connected · ${h.mode}` : catalog.status === 'error' ? catalog.error : 'Connecting…'}</dd>
+          <dt>Real AI</dt>
+          <dd>{h ? (h.realAiEnabled ? 'Enabled on the backend (paid requests)' : 'Disabled on the backend (ALLOW_REAL_AI=false) · Mock AI only') : '—'}</dd>
+          <dt>Storage</dt>
+          <dd>{h ? `Assets: ${h.assets === 'gcs' ? 'Cloud Storage (signed URLs)' : 'local'} · Speech: ${h.media === 'gcs' ? 'Cloud Storage' : 'local'}` : '—'}</dd>
+          <dt>Catalog</dt>
+          <dd>
+            {catalog.characters.length} characters · {catalog.scenes.length} scenes{' '}
+            <button className="linkBtn" onClick={() => void catalogStore.refresh()}>
+              Reload
+            </button>
+          </dd>
+        </dl>
 
         <h2 className="sectionTitle">Rendering</h2>
         <dl className="facts wide">
@@ -43,21 +67,11 @@ export function SettingsPage() {
           <div className="settingRow">
             <div>
               <b>Session and scene</b>
-              <p>Character, outfit, scene, camera, output frame and lighting.</p>
+              <p>Selected character, outfit, voice, scene, camera, output frame, AI engine and lighting.</p>
             </div>
             <button className="ghostBtn" onClick={() => ask('Reset the session and scene settings to defaults?', () => studio.reset(), 'Session and scene reset')}>
               <Icon name="undo" />
               Reset
-            </button>
-          </div>
-          <div className="settingRow">
-            <div>
-              <b>Mock speech library</b>
-              <p>Restores the sample Thai lines. Paired audio in this tab is removed.</p>
-            </div>
-            <button className="ghostBtn" onClick={() => ask('Restore the sample speech lines?', () => speechLibrary().resetToSamples(), 'Speech library restored')}>
-              <Icon name="undo" />
-              Restore
             </button>
           </div>
           <div className="settingRow">

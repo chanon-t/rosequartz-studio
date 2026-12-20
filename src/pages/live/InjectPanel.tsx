@@ -1,10 +1,9 @@
-// Mock event controls: quick actions, a custom event form and the automatic audience.
-// Everything goes through the ManualEventSource / AutoEventSource into the same pipeline.
+// Mock event controls: quick actions, a custom event form and the automatic audience. These
+// only generate events; each one is sent to the backend session, which decides what happens.
 import { useState, type FormEvent } from 'react'
 import { MOCK_GIFTS, QUICK_COMMENTS, giftByName } from '../../data/live/mock.ts'
 import { viewerNamed, type LiveEventInput, type LiveEventType } from '../../live/events.ts'
 import { AUTO_PACES, type AutoEventSource, type AutoPace, type ManualEventSource } from '../../live/mockSources.ts'
-import { SPEECH_CATEGORIES, type SpeechLibrary } from '../../live/speech.ts'
 import { Icon } from '../../playground/Icon.tsx'
 import { Segmented } from '../../ui/controls.tsx'
 import { EVENT_ICON } from './EventFeed.tsx'
@@ -34,11 +33,10 @@ const TYPES: { id: LiveEventType; label: string }[] = [
   { id: 'follow', label: 'Follow' },
 ]
 
-export function InjectPanel(p: { manual: ManualEventSource; auto: AutoEventSource; autoRunning: boolean; library: SpeechLibrary; onAuto(on: boolean): void }) {
+export function InjectPanel(p: { manual: ManualEventSource; auto: AutoEventSource; autoRunning: boolean; onAuto(on: boolean): void }) {
   const [type, setType] = useState<LiveEventType>('comment')
   const [name, setName] = useState('Mochi')
   const [text, setText] = useState('วันนี้เป็นยังไงบ้าง')
-  const [reply, setReply] = useState('')
   const [likes, setLikes] = useState(10)
   const [gift, setGift] = useState('Rose')
   const [qty, setQty] = useState(1)
@@ -51,7 +49,7 @@ export function InjectPanel(p: { manual: ManualEventSource; auto: AutoEventSourc
     switch (type) {
       case 'comment':
         if (!text.trim()) return
-        input = { type, viewer, text: text.trim().slice(0, 200), ...(reply ? { replyLineId: reply } : {}) }
+        input = { type, viewer, text: text.trim().slice(0, 200) }
         break
       case 'like':
         input = { type, viewer, count: Math.max(1, Math.min(999, Math.round(likes) || 1)) }
@@ -143,21 +141,6 @@ export function InjectPanel(p: { manual: ManualEventSource; auto: AutoEventSourc
             <label className="field">
               <span>Comment</span>
               <textarea rows={2} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Airina replies with</span>
-              <select value={reply} onChange={(e) => setReply(e.target.value)}>
-                <option value="">Automatic (rule-based)</option>
-                {SPEECH_CATEGORIES.map((c) => (
-                  <optgroup key={c.id} label={c.label}>
-                    {p.library.list(c.id).map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {(l.audio ? '♪ ' : '') + l.text.slice(0, 60)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
             </label>
           </>
         ) : null}

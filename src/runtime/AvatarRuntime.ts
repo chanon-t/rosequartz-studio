@@ -1,15 +1,17 @@
 // One avatar runtime for the whole studio: a single Viewer (one WebGL context, one render
 // loop, one VRM) whose canvases move between pages. Framework independent: React only
 // attaches the host element to whichever page is showing and calls these methods.
-import { DEFAULT_OUTFIT, outfitById, outfitPath, type OutfitId } from '../data/characters.ts'
+import { DEFAULT_OUTFIT, outfitById, outfitPath } from '../data/characters.ts'
 import { BUILT_IN_ANIMATIONS } from '../data/animations/index.ts'
 import { loadIdle } from '../data/motions/idle.ts'
 import { bundledSource } from '../engine/assets.ts'
 import { BEHAVIOR_PRESETS } from '../engine/behavior/BehaviorController.ts'
 import type { ClipData } from '../engine/animation/types.ts'
+import type { IdleConfig } from '../engine/motion/types.ts'
 import { keyFor } from '../engine/expressions.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource } from '../engine/types.ts'
 import { StaleLoadError, Viewer } from '../engine/Viewer.ts'
+import type { RoomSource } from '../room/Lavender.ts'
 
 export interface RuntimeStatus {
   loading: boolean
@@ -19,19 +21,28 @@ export interface RuntimeStatus {
 
 /** What a page wants on screen. Pages describe the look; the runtime applies it in order. */
 export interface StageLook {
-  outfit: OutfitId
-  /** Lavender Hour 3D room (falls back to the plain stage on the CPU renderer). */
-  room: boolean
-  /** Sitting pose. Always on inside the room (desk pose). */
+  /** The avatar model (registry asset version or bundled outfit). */
+  model: ModelSource
+  /** Lavender Hour room data, or null for the plain stage (CPU renderer: always plain). */
+  room: RoomSource | null
+  /** Sitting pose (needs a motion profile with seated staging). Always on inside the room. */
   seated: boolean
   frame: Frame
   light: LightSettings
   /** Orbit/zoom by mouse. Off for program output. */
   orbit: boolean
+  /** Living Idle configuration from the character's motion profile (default: Airina's tuning). */
+  idle?: IdleConfig
+}
+
+export interface StageOptions {
+  /** Reject instead of falling back to the plain stage when the room cannot open. */
+  requireRoom?: boolean
 }
 
 export type BehaviorClips = Map<string, { clip: ClipData; fade?: number }>
 
+/** A bundled outfit (Playground and offline export). Unknown IDs use the default outfit. */
 export function outfitSource(id: string): ModelSource {
   const o = outfitById(id) ?? outfitById(DEFAULT_OUTFIT)!
   return bundledSource(o.id, o.label, outfitPath(o))
@@ -41,6 +52,7 @@ export class AvatarRuntime {
   readonly host: HTMLDivElement
   readonly viewer: Viewer
   private loaded: LoadedModel | null = null
+  private loadedSource: ModelSource | null = null
   private pending: { key: string; promise: Promise<LoadedModel> } | null = null
   private clips: Promise<BehaviorClips> | null = null
   private stageToken = 0
@@ -56,6 +68,8 @@ export class AvatarRuntime {
   }
 
   get model(): LoadedModel | null { return this.loaded }
+  /** The source of the loaded model, so another page can keep it instead of reloading. */
+  get source(): ModelSource | null { return this.loadedSource }
   get status(): RuntimeStatus { return this.state }
 
   onStatus(fn: (s: RuntimeStatus) => void): () => void {
@@ -97,6 +111,7 @@ export class AvatarRuntime {
       (m) => {
         if (this.pending?.promise === promise) this.pending = null
         this.loaded = m
+        this.loadedSource = source
         for (const fn of this.modelListeners) fn(m)
         this.setStatus({ loading: !!this.pending, error: '' })
         return m
@@ -111,10 +126,6 @@ export class AvatarRuntime {
     )
     this.pending = { key: source.key, promise }
     return promise
-  }
-
-  loadOutfit(id: OutfitId): Promise<LoadedModel> {
-    return this.load(outfitSource(id))
   }
 
   get canBlink(): boolean {
@@ -164,29 +175,34 @@ export class AvatarRuntime {
    * Apply a look: outfit → room → pose → light → Living Idle → camera. Later calls
    * supersede earlier ones that are still loading. Resolves to false when superseded.
    */
-  async stage(look: StageLook): Promise<boolean> {
+  async stage(look: StageLook, opts: StageOptions = {}): Promise<boolean> {
     const token = ++this.stageToken
     const v = this.viewer
     v.controls.enabled = look.orbit
     v.setLight({ ...DEFAULT_LIGHT, ...look.light })
     try {
-      await this.loadOutfit(look.outfit)
+      await this.load(look.model)
     } catch (e) {
       if (e instanceof StaleLoadError) return false
       throw e
     }
     if (token !== this.stageToken || this.disposed) return false
-    const room = look.room && !v.cpu && v.rose
+    const room = !!look.room && !v.cpu && v.rose
+    if (look.room && !room && opts.requireRoom) throw Error(v.cpu ? 'The room needs WebGL 2' : 'This model cannot be seated in the room')
     try {
-      await v.setRoom(room)
+      if (room) this.setStatus({ loading: true, label: look.room!.label })
+      await v.setRoom(room, look.room ?? undefined)
+      if (room) this.setStatus({ loading: !!this.pending })
     } catch (e) {
       console.error(e)
+      this.setStatus({ loading: !!this.pending })
+      if (opts.requireRoom) throw Error('The room could not open: ' + (e instanceof Error ? e.message : String(e)))
       this.setStatus({ error: 'The room could not open. Using the plain stage.' })
       await v.setRoom(false).catch(() => {})
     }
     if (token !== this.stageToken || this.disposed) return false
     v.setSeated(room || look.seated)
-    v.configureIdle(loadIdle().config)
+    v.configureIdle(look.idle ?? loadIdle().config)
     v.setIdleEnabled(true)
     v.setIdlePaused(false)
     v.auto = this.canBlink

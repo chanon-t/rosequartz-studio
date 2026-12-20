@@ -1,38 +1,45 @@
-// Wires the live pipeline onto the shared avatar runtime. Framework independent.
-// Owns one AudioPlayer + LipSyncController (the only audio track while a session page is
-// open) and one BehaviorController driven by the Viewer's existing frame loop.
+// Wires live response playback onto the shared avatar runtime. Framework independent.
+// Owns one AudioPlayer + LipSyncController (the only audio track while the Live Simulation
+// page is open) and one BehaviorController driven by the Viewer's existing frame loop. Backend
+// responses are performed through ResponsePlayback; nothing here queues or decides.
+import type { AckStatus } from '../api/types.ts'
 import { EXPRESSION_MOUTH, loadLipSync } from '../data/lipsync.ts'
+import type { AnimationState } from '../engine/animation/types.ts'
 import { AudioPlayer } from '../engine/audio/AudioPlayer.ts'
 import { LipSyncController } from '../engine/audio/LipSyncController.ts'
-import { BehaviorController } from '../engine/behavior/BehaviorController.ts'
+import { BehaviorController, type BehaviorState } from '../engine/behavior/BehaviorController.ts'
 import { keyFor, scaled } from '../engine/expressions.ts'
 import type { AvatarRuntime } from '../runtime/AvatarRuntime.ts'
-import { MockDecisionProvider } from './decisions.ts'
-import { LiveSessionController } from './LiveSessionController.ts'
-import { AutoEventSource, ManualEventSource } from './mockSources.ts'
-import { BehaviorPerformer } from './performer.ts'
-import type { SpeechLibrary } from './speech.ts'
+import { ResponsePlayback } from './responsePlayback.ts'
 
 /** Expression transition used by behavior changes (same as the Expression Lab default). */
 const EXPRESSION_FADE_MS = 350
 
+export interface AvatarStatus {
+  behavior: BehaviorState
+  expression: string
+  animation: AnimationState
+}
+
 export interface LiveRuntime {
-  session: LiveSessionController
-  manual: ManualEventSource
-  auto: AutoEventSource
   player: AudioPlayer
+  /** A playback controller for one session (dispose it with the session). */
+  playback(ports: { ack(responseId: string, status: AckStatus, reason?: string): Promise<void>; fetchAudio(url: string, signal: AbortSignal): Promise<Blob>; changed(): void }): ResponsePlayback
+  avatar(): AvatarStatus
   dispose(): void
 }
 
-export async function createLiveRuntime(rt: AvatarRuntime, library: SpeechLibrary, onError: (msg: string) => void): Promise<LiveRuntime> {
+export async function createLiveRuntime(rt: AvatarRuntime, onError: (msg: string) => void): Promise<LiveRuntime> {
   const clips = await rt.behaviorClips()
   const viewer = rt.viewer
   const player = new AudioPlayer()
   const lipSync = new LipSyncController(player, loadLipSync(), EXPRESSION_MOUTH)
   let expression = 'relaxed 22%'
+  let behaviorState: BehaviorState = { intent: 'idle', phase: 'idle', speaking: false }
 
   const behavior = new BehaviorController({
     expression: (emotion, intensity, gaze, track) => {
+      // keyFor() follows the loaded model's expression profile (RoseQuartz morphs or VRM presets).
       const key = keyFor(emotion, viewer.rose)
       const has = key.startsWith('@') ? viewer.hasExpression(key.slice(1)) : viewer.names.includes(key)
       viewer.opening = emotion === 'happy' ? 0 : 1
@@ -55,37 +62,28 @@ export async function createLiveRuntime(rt: AvatarRuntime, library: SpeechLibrar
     voicePlaying: () => player.playing,
     error: onError,
   })
-
-  const performer = new BehaviorPerformer({
-    behavior,
-    player,
-    audioFor: (id) => library.audioFor(id),
-    audioName: (id) => library.get(id)?.audio?.name ?? 'speech audio',
-    animation: () => viewer.animationState(),
-    expressionLabel: () => expression,
-    clock: () => performance.now(),
-    error: onError,
-  })
-
-  const session = new LiveSessionController({ provider: new MockDecisionProvider(library), performer })
-  const manual = new ManualEventSource()
-  const auto = new AutoEventSource()
-  session.addSource(manual)
-  session.addSource(auto)
+  const unsub = behavior.subscribe((s) => { behaviorState = s })
 
   viewer.setMouthLayer(lipSync)
   viewer.setBehaviorUpdate((dt) => behavior.update(dt))
-  // Preview Airina exactly as she will appear on air: natural Living Idle, eyes to camera.
+  // Preview the character exactly as on air: natural Living Idle, eyes to camera.
   behavior.run({ intent: 'idle' })
 
   return {
-    session,
-    manual,
-    auto,
     player,
+    playback: (ports) =>
+      new ResponsePlayback({
+        behavior,
+        player,
+        fetchAudio: ports.fetchAudio,
+        ack: ports.ack,
+        clock: () => performance.now(),
+        error: onError,
+        changed: ports.changed,
+      }),
+    avatar: () => ({ behavior: behaviorState, expression, animation: viewer.animationState() }),
     dispose() {
-      session.dispose()
-      performer.dispose()
+      unsub()
       behavior.release()
       viewer.setBehaviorUpdate(null)
       viewer.setMouthLayer(null)

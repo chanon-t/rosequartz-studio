@@ -22,7 +22,7 @@ import {
 } from './expressions.ts'
 import { seatPreview } from './motion/seatPreview.ts'
 import { supportHands } from '../room/desk.ts'
-import { Lavender } from '../room/Lavender.ts'
+import { BUNDLED_ROOM, Lavender, type RoomSource } from '../room/Lavender.ts'
 import { SITTING, AT_DESK } from '../data/motions/seated.ts'
 import { MotionController } from './motion/MotionController.ts'
 import type { PlayOptions } from './animation/AnimationPlayer.ts'
@@ -233,19 +233,33 @@ export class Viewer {
   }
 
   room: Lavender | null = null
-  private roomPromise: Promise<Lavender> | null = null
+  private roomLoad: { key: string; promise: Promise<Lavender> } | null = null
   private roomRequested = false
-  async setRoom(on:boolean) {
+  /**
+   * Show or hide the Lavender Hour room. `source` selects the room data (bundled copy or a
+   * registry asset version); without one an already loaded room is reused, else the bundled
+   * copy loads. A different source replaces the loaded room.
+   */
+  async setRoom(on:boolean, source?: RoomSource) {
     if (this.cpu || this.disposed) return
     this.roomRequested=on
-    if(on && !this.room){
-      const room = await (this.roomPromise ??= Lavender.create().catch(e => { this.roomPromise=null; throw e }))
-      if(this.disposed) { room.dispose(); return }
-      if(!this.room) {
+    const want = on ? (source ?? (this.room ? null : BUNDLED_ROOM)) : null
+    if (want && this.room?.key !== want.key) {
+      if (this.roomLoad?.key !== want.key) {
+        const load = { key: want.key, promise: Lavender.create(want) }
+        load.promise.catch(() => { if (this.roomLoad === load) this.roomLoad = null })
+        this.roomLoad = load
+      }
+      const load = this.roomLoad!
+      const room = await load.promise
+      if (this.roomLoad === load) this.roomLoad = null
+      if (this.disposed) { room.dispose(); return }
+      if (this.room?.key !== room.key) {
+        if (this.room) { this.scene.remove(this.room.root); this.room.dispose() }
         this.room=room
         room.root.visible=false
         this.scene.add(room.root)
-      }
+      } else if (this.room !== room) room.dispose()
     }
     if (!this.room || this.roomRequested!==on || this.room.root.visible===on) return
     this.room.root.visible=on
@@ -738,7 +752,7 @@ export class Viewer {
     this.controls.dispose()
     this.room?.dispose()
     this.room = null
-    this.roomPromise=null
+    this.roomLoad=null
     this.releaseSeat?.()
     this.releaseSeat = null
     if (this.vrm) {

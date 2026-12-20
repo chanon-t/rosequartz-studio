@@ -1,31 +1,44 @@
-// Runtime Inspector: read-only view of session, avatar, queue and decisions.
-import type { DecisionOutcome, SessionSnapshot } from '../../live/LiveSessionController.ts'
+// Runtime inspector: read-only view of the backend session, its queue and responses, and the
+// avatar's local playback.
+import type { LiveResponse, ResponseStatus } from '../../api/types.ts'
+import type { LiveSnapshot } from '../../live/BackendLiveSession.ts'
+import type { AvatarStatus } from '../../live/createLiveRuntime.ts'
 import { Icon } from '../../playground/Icon.tsx'
 import { clockText } from '../../ui/controls.tsx'
+import { EVENT_STATUS } from './EventFeed.tsx'
 
-const OUTCOME: Record<DecisionOutcome, string> = {
-  respond: 'Queued',
-  merge: 'Merged',
-  ignore: 'Ignored',
-  start: 'Started',
-  complete: 'Done',
-  interrupt: 'Cut',
-  drop: 'Dropped',
+const RESPONSE_STATUS: Record<ResponseStatus, string> = {
+  generating: 'Generating',
+  ready: 'Ready',
+  playing: 'Playing',
+  completed: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
 }
-const sec = (ms: number) => (ms / 1000).toFixed(1) + ' s'
 
-export function Inspector({ snap, onClose }: { snap: SessionSnapshot; onClose(): void }) {
-  const p = snap.performer
-  const s = snap.stats
-  const t0 = snap.startedAt
+function latency(r: LiveResponse): string {
+  const m = r.metrics as { queueMs?: number; tts?: { latencyMs?: number }; llm?: { latencyMs?: number } } | undefined
+  const parts = [m?.queueMs != null ? `queue ${(m.queueMs / 1000).toFixed(1)} s` : '', m?.llm?.latencyMs != null ? `llm ${(m.llm.latencyMs / 1000).toFixed(1)} s` : '', m?.tts?.latencyMs != null ? `tts ${(m.tts.latencyMs / 1000).toFixed(1)} s` : '']
+  return parts.filter(Boolean).join(' · ')
+}
+
+export function Inspector({ snap, avatar, onClose }: { snap: LiveSnapshot; avatar: AvatarStatus | null; onClose(): void }) {
+  const s = snap.session
+  const p = snap.playback
+  const t0 = Date.parse(s.startedAt)
+  const ev = snap.state?.statistics.events ?? {}
+  const rs = snap.state?.statistics.responses ?? {}
+  const waiting = snap.events.filter((e) => e.status === 'pending' || e.status === 'deferred' || e.status === 'processing')
   const speech =
-    p.speech.mode === 'audio'
-      ? `${p.speech.playing ? 'Playing' : 'Finishing'} · ${p.speech.audioName ?? 'audio'} ${p.speech.time.toFixed(1)}/${p.speech.duration.toFixed(1)} s`
-      : p.speech.mode === 'loading'
-        ? 'Loading paired audio…'
-        : p.speech.mode === 'text'
-          ? 'Subtitle only (no paired audio)'
-          : 'Silent'
+    p.mode === 'audio'
+      ? `${p.audio.playing ? 'Playing' : 'Starting'} · ${p.audio.time.toFixed(1)}/${p.audio.duration.toFixed(1)} s`
+      : p.stage === 'loading'
+        ? 'Loading response audio…'
+        : p.mode === 'text'
+          ? 'Subtitle only (no audio in this response)'
+          : p.mode === 'silent'
+            ? 'Silent reaction'
+            : 'Idle'
   return (
     <aside className="inspector" aria-label="Runtime inspector">
       <div className="inspectorHead">
@@ -40,41 +53,51 @@ export function Inspector({ snap, onClose }: { snap: SessionSnapshot; onClose():
       <div className="inspectorScroll">
         <dl className="kv">
           <dt>Session</dt>
-          <dd>{snap.phase === 'live' ? 'Live · ' + clockText(snap.now - t0) : snap.phase === 'ended' ? 'Ended' : 'Setup'}</dd>
-          <dt>Decisions</dt>
-          <dd>{snap.provider}</dd>
-          <dt>Sources</dt>
-          <dd>{snap.sources.map((x) => x.label + (x.running ? ' ●' : ' ○')).join(' · ')}</dd>
+          <dd title={s._id}>
+            {s.status} · {s._id.slice(0, 8)}
+          </dd>
+          <dt>Engine</dt>
+          <dd>{s.engine === 'ai' ? 'Real AI (paid)' : 'Mock AI'}</dd>
+          <dt>Stream</dt>
+          <dd>{snap.connection}</dd>
+          <dt>Voice</dt>
+          <dd>
+            {s.characterSnapshot.voice.name} · {s.characterSnapshot.voice.provider}
+          </dd>
+          <dt>Visual</dt>
+          <dd>
+            {s.characterSnapshot.visual
+              ? `${s.characterSnapshot.visual.model.assetId}@${s.characterSnapshot.visual.model.version} · ${s.characterSnapshot.visual.scene.id}${s.characterSnapshot.visual.scene.asset ? '@' + s.characterSnapshot.visual.scene.asset.version : ''}`
+              : '—'}
+          </dd>
         </dl>
 
         <h4>Avatar</h4>
         <dl className="kv">
           <dt>Behavior</dt>
-          <dd>
-            {p.intent} · {p.phase}
-          </dd>
+          <dd>{avatar ? `${avatar.behavior.intent} · ${avatar.behavior.phase}` : '—'}</dd>
           <dt>Expression</dt>
-          <dd>{p.expression}</dd>
+          <dd>{avatar?.expression ?? '—'}</dd>
           <dt>Animation</dt>
-          <dd>{p.animation.id ? `${p.animation.id} ${p.animation.playing ? '▶' : '■'} ${p.animation.time.toFixed(1)}/${p.animation.duration.toFixed(1)} s` : 'Living Idle only'}</dd>
+          <dd>{avatar?.animation.id ? `${avatar.animation.id} ${avatar.animation.playing ? '▶' : '■'} ${avatar.animation.time.toFixed(1)}/${avatar.animation.duration.toFixed(1)} s` : 'Living Idle only'}</dd>
           <dt>Speech</dt>
           <dd>{speech}</dd>
-          <dt>Responding</dt>
-          <dd>{p.planLabel ?? '—'}</dd>
+          <dt>Response</dt>
+          <dd>{p.responseId ? `${p.intent} · ${p.emotion} · ${p.responseId.slice(0, 8)}` : '—'}</dd>
         </dl>
 
-        <h4>Counters</h4>
+        <h4>Backend counters</h4>
         <div className="counters">
           {(
             [
-              ['Received', s.received],
-              ['Ignored', s.ignored],
-              ['Merged', s.merged],
-              ['Queued', s.queued],
-              ['Started', s.processed],
-              ['Completed', s.completed],
-              ['Dropped', s.dropped],
-              ['Cut short', s.interrupted],
+              ['Events', Object.values(ev).reduce((a, b) => a + (b ?? 0), 0)],
+              ['Answered', ev.handled ?? 0],
+              ['Ignored', (ev.ignored ?? 0) + (ev.expired ?? 0)],
+              ['Blocked', (ev.blocked ?? 0) + (ev.failed ?? 0)],
+              ['Responses', Object.values(rs).reduce((a, b) => a + (b ?? 0), 0)],
+              ['Completed', rs.completed ?? 0],
+              ['Failed', rs.failed ?? 0],
+              ['Cancelled', rs.cancelled ?? 0],
             ] as const
           ).map(([k, v]) => (
             <div key={k}>
@@ -84,17 +107,18 @@ export function Inspector({ snap, onClose }: { snap: SessionSnapshot; onClose():
           ))}
         </div>
 
-        <h4>Queue · {snap.queue.length} waiting</h4>
-        {snap.queue.length ? (
+        <h4>Backend queue · {waiting.length} waiting</h4>
+        {waiting.length ? (
           <ol className="queueList">
-            {snap.queue.map((q) => (
-              <li key={q.id}>
-                <span className="prio">{q.priority}</span>
+            {waiting.map((e) => (
+              <li key={e._id}>
+                <span className="prio">{e.priority}</span>
                 <span className="qText">
-                  <b>{q.label}</b>
+                  <b>
+                    {e.viewer.name} · {e.type}
+                  </b>
                   <small>
-                    {q.intent}
-                    {q.speech ? (q.speech.audio ? ' · audio' : ' · subtitle') : ' · no speech'} · waited {sec(snap.now - q.createdAt)} · expires in {sec(Math.max(0, q.expiresAt - snap.now))}
+                    {EVENT_STATUS[e.status].label} · received {clockText(Date.parse(e.receivedAt) - t0)}
                   </small>
                 </span>
               </li>
@@ -104,21 +128,20 @@ export function Inspector({ snap, onClose }: { snap: SessionSnapshot; onClose():
           <p className="note">Nothing waiting.</p>
         )}
 
-        <h4>Recent decisions</h4>
+        <h4>Recent responses</h4>
         <ol className="decisionList">
-          {snap.decisions
-            .slice(-40)
-            .reverse()
-            .map((d) => (
-              <li key={d.id} className={'d-' + d.outcome}>
-                <time>{clockText(d.at - t0)}</time>
-                <span className="dOutcome">{OUTCOME[d.outcome]}</span>
-                <span className="dText">
-                  {d.text}
-                  <small>{d.reason}</small>
-                </span>
-              </li>
-            ))}
+          {snap.responses.map((r) => (
+            <li key={r._id} className={'d-' + (r.status === 'completed' ? 'complete' : r.status === 'failed' || r.status === 'cancelled' ? 'drop' : 'start')}>
+              <time>{clockText(Date.parse(r.createdAt) - t0)}</time>
+              <span className="dOutcome">{RESPONSE_STATUS[r.status]}</span>
+              <span className="dText">
+                {r.text ?? `${r.mode} · ${r.intent}`}
+                <small>
+                  {[`${r.intent} · ${r.emotion}`, r.audio ? 'audio' : r.text ? 'text' : 'silent', r.error, latency(r)].filter(Boolean).join(' · ')}
+                </small>
+              </span>
+            </li>
+          ))}
         </ol>
       </div>
     </aside>

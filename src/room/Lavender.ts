@@ -1,7 +1,33 @@
 import * as T from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Frame } from '../engine/types.ts'
-import scene from './lavender.json'
+import bundledScene from './lavender.json'
+
+/** The custom baked Lavender Hour format (`lavender-v1` scene runtime). */
+export interface LavenderData {
+  textures: Record<string, string>
+  data: string
+  groups: { prop: string; map?: string; fx: string; count: number; length: number }[]
+}
+
+/** Where the room's baked data comes from: the bundled copy or a registry asset version. */
+export interface RoomSource {
+  /** Stable identity; a different key means different room data. */
+  key: string
+  label: string
+  load(): Promise<LavenderData>
+}
+
+/** Bundled copy, used by the Playground and the offline export. */
+export const BUNDLED_ROOM: RoomSource = { key: 'bundled:lavender', label: 'Lavender Hour', load: async () => bundledScene as LavenderData }
+
+/** Basic shape check for room data received from the asset registry. */
+export function isLavenderData(x: unknown): x is LavenderData {
+  if (!x || typeof x !== 'object') return false
+  const o = x as Partial<LavenderData>
+  return typeof o.data === 'string' && !!o.textures && typeof o.textures === 'object' && Array.isArray(o.groups) &&
+    o.groups.every((g) => g && typeof g.prop === 'string' && typeof g.fx === 'string' && Number.isInteger(g.count) && Number.isInteger(g.length))
+}
 
 const repeats: Record<string, [number,number]> = {
   linen:[3.4,3.4], oak:[1.13,1.86], stitch:[4.2,4.2], paper:[.83,.83],
@@ -34,6 +60,7 @@ function material(fx:string, map?: T.Texture) {
 }
 export class Lavender {
   readonly root = new T.Group()
+  key = ''
   private props = new Map<string,T.Group>()
   private maps = new Map<string,T.Texture>()
   private prop(name:string){
@@ -46,14 +73,16 @@ export class Lavender {
     }
     return g
   }
-  static async create(){
+  static async create(source: RoomSource = BUNDLED_ROOM){
+    const scene = await source.load()
     const room = new Lavender()
+    room.key = source.key
     room.root.name='Lavender Hour'
-    try{ await room.read() }
+    try{ await room.read(scene) }
     catch(err){room.dispose();throw err}
     return room
   }
-  private async read(){
+  private async read(scene: LavenderData){
     const loader = new T.TextureLoader()
     const decoding = Object.entries(scene.textures).map(async ([id,src])=>{
       const map = await loader.loadAsync('data:image/webp;base64,'+src)
@@ -80,7 +109,7 @@ export class Lavender {
       g.setAttribute('normal',new T.BufferAttribute(new Int8Array(take(n*3)),3,true))
       const indices=new Uint32Array(take(length*4))
       g.setIndex(new T.BufferAttribute(n<65536?new Uint16Array(indices):indices,1))
-      const obj=new T.Mesh(g,material(fx,this.maps.get(map)))
+      const obj=new T.Mesh(g,material(fx,map ? this.maps.get(map) : undefined))
       obj.matrixAutoUpdate=false
       this.prop(prop).add(obj)
     }

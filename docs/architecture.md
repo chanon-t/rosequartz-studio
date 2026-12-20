@@ -1,110 +1,134 @@
-# Studio architecture (Phase 5.0 + 5.1)
+# Studio architecture (Phase 5.2: backend integration)
 
 RoseQuartz Studio has three kinds of work in separate pages. **Studio** covers assets: Characters, Scenes and the
 Playground workspace. **Broadcast** covers operation: Live Simulation now, Live Studio later. **Settings** holds the
-renderer information and local data. A hash router (`src/app/router.ts`) shows one page at a time.
+backend connection, renderer information and local data. A hash router (`src/app/router.ts`) shows one page at a time.
+
+The backend (`rosequartz-api`) is the single source of truth for characters, voice profiles, outfits, scenes, live
+sessions, events and AI responses. Its `docs/api.md` and `docs/assets.md` define the contracts; `src/api/types.ts`
+mirrors them. The Studio renders, stages, generates mock audience events and performs responses.
+
+```
+                    ┌──────────── rosequartz-api (VITE_API_BASE_URL) ─────────────┐
+                    │ characters · visual profiles · voices · scenes · assets     │
+                    │ sessions · event queue · decisions · replies · TTS          │
+                    └──────▲───────────────▲──────────────────▲───────────────────┘
+       catalog (GET)       │   events (POST)│   SSE snapshots  │ acks, audio, end
+                           │               │                  │
+ src/studio/catalog.ts ────┘   src/live/BackendLiveSession.ts ┘
+ src/assets/registry.ts  ── signed URL → GCS bytes (SHA-256 verified, in-memory cache)
+```
+
+## API client (`src/api`)
+
+- `client.ts` is the only module that talks to the backend. `API_BASE` comes from `VITE_API_BASE_URL` (default
+  `http://localhost:8080`). Failures become `ApiError` with `disconnected`, `conflict` (409) and `unavailable` (503)
+  flags; messages come from the backend's error body and never contain credentials.
+- No provider keys, GCP credentials or service-account material exist in the frontend.
+
+## Catalog and selection (`src/studio`)
+
+- `catalog.ts` loads health, characters and scenes once per tab (`useCatalog()`), and `refresh()` reloads them.
+- `SessionConfig` (`session.ts`, persisted by `store.ts`) stores the operator's choices **by backend ID**: character,
+  outfit, scene, pose, camera preset, aspect, voice profile and AI engine. Empty IDs mean "catalog default".
+- `resolveSelection()` validates the config against the catalog and returns a `Selection` (character, outfit,
+  profiles, voice, scene, runtime, compatible poses and cameras, problems). Nothing names a specific character: the
+  default is the first active character, its visual profile's default outfit and the first usable scene.
+- `profiles.ts` maps `expressionProfileId` and `motionProfileId` to existing engine behavior:
+  `airina-smile` → RoseQuartz morph rules (`ModelSource.rose`), `airina-idle` → Airina's tuned Living Idle with seated
+  staging. Unknown IDs fall back to `vrm-standard` (VRM expressions only) and `vrm-humanoid` (shipped calm idle,
+  standing), so a new character never inherits Airina's face morphs or pose tuning.
+
+## Assets (`src/assets/registry.ts`)
+
+- `assetBytes(ref)` resolves `GET /v1/assets/:id/versions/:v/download` **on every fetch** (signed URLs are never
+  stored), downloads the bytes, and checks size and SHA-256 against the registry. An expired or rejected signed URL
+  (400/401/403) is resolved again once; a URL within 30 s of expiry is refreshed before use.
+- Verified bytes stay in a small LRU (160 MB) keyed by `assetId@version`, so outfit switches and page changes
+  reuse them. Versions are immutable, so the cache cannot serve stale bytes.
+- `registryModel()` turns an outfit's VRM ref into a `ModelSource` (`key: asset:<id>@<version>`). The parser
+  receives a copy of the cached bytes.
+
+## Scenes (`src/studio/scenes.ts`)
+
+Scenes are dispatched by their `runtime` type, never by ID:
+
+| Runtime | Renders | Cameras framed |
+| --- | --- | --- |
+| `simple` | Plain gradient stage, background swatches | close (face) · medium (bust) · wide (body) |
+| `lavender-v1` | Baked Lavender Hour room, seated at the desk | close · medium (Desk) · wide (Room) |
+| `glb` | Not supported in this version (shown disabled) | — |
+
+`lavender-v1` loads its baked JSON from the scene's registry asset (`registryRoom()`, format-checked). The
+`Lavender` room accepts a `RoomSource`; the Viewer replaces a loaded room only when the source key differs. The
+bundled `lavender.json` remains for the Playground and the offline export. Camera presets the runtime cannot frame
+(the backend's `live` preset) are not offered. Seated-only runtimes require a motion profile with seated staging.
+Adding a runtime is one entry in `RUNTIMES` plus its renderer.
 
 ## One avatar runtime for every page
 
 ```
 RuntimeProvider (React)  ─ creates ─▶  AvatarRuntime (src/runtime, no React)
                                          ├─ Viewer (one WebGL context, one render loop, one VRM)
-                                         ├─ load(): reuses an outfit that is loaded or loading
-                                         ├─ stage(look): outfit → room → pose → light → Living Idle → camera
+                                         ├─ load(source): reuses a model that is loaded or loading (by key)
+                                         ├─ stage(look): model → room → pose → light → Living Idle → camera
+                                         ├─ source: the loaded ModelSource (the Playground keeps it)
                                          ├─ reset(): neutral baseline before a page takes over
                                          └─ behaviorClips(): the Behavior Controller clips, loaded once
 RuntimeSlot (React) ─ attach(host) ─▶ moves the Viewer's canvases into the current page
 ```
 
-- The Viewer's canvases are moved into the page that is showing (`RuntimeSlot`). They are never recreated, so
-  switching pages does not parse a VRM again or open a second WebGL context. On pages without a 3D view the
-  canvases are detached, and the Viewer skips its frame work (`!canvas.isConnected`).
-- Each page describes a `StageLook` and calls `runtime.stage(look)`. Characters uses a plain stage, standing, with
-  orbit. Scenes and Live Simulation use the session's scene, pose and camera. Live Simulation turns orbit off,
-  because the preview is program output.
-- Page-owned avatar services (audio player, lip sync layer, Behavior Controller) are created when the page mounts
-  and disposed when it unmounts, so only one audio track ever exists. The Playground keeps its own, unchanged.
-- The approved engine (`src/engine`) gained two neutral hooks only: the detached-canvas skip and
-  `AudioPlayer.prime()`, which creates the audio graph inside the Start click. No expression, motion, animation,
-  room or model code changed.
+- A `StageLook` carries the model source, the room source (or null), seating, frame, light, orbit and the motion
+  profile's idle configuration. `stage(look, { requireRoom })` rejects instead of falling back to the plain stage,
+  which Live Simulation uses before starting a session.
+- The Playground keeps whatever model the shared runtime already shows (often a registry outfit). Its wardrobe and
+  local-file loading still use the bundled VRMs (`npm run setup`) and work offline.
 
-## Session configuration
-
-`SessionConfig` (`src/studio/session.ts`) describes what goes on air: character, outfit, scene, pose, camera preset
-and output aspect. The default is Airina, Sweet Poison, Lavender Hour, sitting, Desk camera, 9:16. It does not
-mention event sources. The persisted studio store (`src/studio/store.ts`) holds the session and the avatar light,
-so Characters, Scenes and Live Simulation always agree. `SessionSetup` (`src/pages/live/SessionSetup.tsx`) only
-edits a `SessionConfig`, so Live Studio can reuse it.
-
-## Live pipeline (`src/live`, framework independent)
+## Live Simulation (`src/live`, framework independent)
 
 ```
-ManualEventSource ─┐
-AutoEventSource ───┼─ emit(LiveEventInput) ─▶ LiveSessionController.ingest()
-(TikTok source) ···┘                              │  DecisionProvider.decide(event, context)
-                                                  │     ignore · merge into a waiting plan · respond
-                                                  ▼
-                                   queue: priority, per-kind caps, expiry
-                                                  │  one plan at a time, 450 ms gap
-                                                  ▼
-                                   AvatarPerformer (BehaviorPerformer)
-                                     ├─ BehaviorController.run({ intent, emotion, intensity, speak })
-                                     ├─ AudioPlayer: paired audio for fixed lines (single track)
-                                     └─ subtitle text and timing
-                                                  ▼
-                               Viewer loop: expression, animation, Living Idle, lip sync
+ManualEventSource / AutoEventSource  (event generators only)
+        │ LiveEventInput → toEventInput()
+        ▼
+BackendLiveSession ── POST /sessions/:id/events ─────────────▶ backend queue + decisions + reply + TTS
+        ▲  SSE /stream snapshots (GET /state after errors)  ◀──── state.currentResponse
+        │
+ResponsePlayback ── intent + emotion + speak → BehaviorController (existing)
+                 ── audio → AudioPlayer → LipSyncController (existing)
+                 ── acks: playing → completed | failed
 ```
 
-| Module | Role |
-| --- | --- |
-| `events.ts` | `LiveEventInput` (join, comment, like, gift, follow), `LiveEvent` (adds id, origin, source, arrival time), and the `LiveEventSource` interface |
-| `mockSources.ts` | `ManualEventSource` (operator controls) and `AutoEventSource` (seeded generator with Calm, Lively and Rush paces; `stop()` clears its timer at once) |
-| `decisions.ts` | `ResponsePlan`, the `DecisionProvider` interface and the rule-based `MockDecisionProvider` |
-| `speech.ts` | `SpeechLibrary`: Thai lines by category, templates and optional paired audio |
-| `performer.ts` | `AvatarPerformer` interface and `BehaviorPerformer` |
-| `LiveSessionController.ts` | Session lifecycle, ingestion, scheduling, statistics, event status trail and snapshots |
-| `createLiveRuntime.ts` | Connects the pipeline to the shared `AvatarRuntime` |
+- **Start**: the selection's assets are staged first (`requireRoom`), then `POST /v1/sessions` with `mode: test`,
+  the chosen `engine` (`mock` or `ai`) and `configuration.assetMode: registry`. The returned
+  `characterSnapshot.visual` (model, profiles, scene and asset versions) is staged and used for the whole session,
+  never the mutable character settings. If the snapshot cannot be staged, the session is ended.
+- **No fallback**: Real AI requests that the backend refuses (503) are shown as "Provider unavailable"; the Studio
+  never switches to mock. A 409 shows the active session with an **End it** action. Another active session is
+  also detected when the page opens.
+- **Snapshots**: `BackendLiveSession` follows the SSE state stream (`event: snapshot`). On stream errors it shows
+  *Reconnecting* or *Disconnected*, reconciles with `GET /state`, and stops local playback as soon as the session
+  is ended or failed (for example by an acknowledgement timeout). The event feed and response history are paged
+  from `/events` and `/responses` after snapshots (coalesced).
+- **Playback contract** (`ResponsePlayback`):
+  - Only a `ready` response whose ID was never performed starts; IDs are remembered for the session, so duplicate
+    snapshots, reconnects and React renders cannot replay audio. A response already `playing` elsewhere is never
+    replayed.
+  - Audio responses: fetch audio → `AudioPlayer.load` → `behavior.run({ intent, emotion, speak: true })`.
+    `playing` is acknowledged when the browser actually plays; `completed` after the audio ends. Load failure
+    (15 s) or audio that never starts (6 s) acknowledges `failed`.
+  - Silent responses (mock text or reactions): `speak: false`; `playing` when the behavior starts, `completed`
+    after the subtitle reading time or reaction (gestures may run up to 4 s longer).
+  - Acknowledgements for one response are sent strictly in order; network or 5xx failures retry the same request,
+    never the playback. Ending a session stops playback immediately and sends no acknowledgement.
+  - Behavior is semantic only. The Behavior Controller keeps the active voice across its own speech transitions,
+    and playback calls `run()` once per response, so audio is never reset mid-speech.
+- The backend owns scheduling: there is no frontend response queue.
 
-A future TikTok adapter implements `LiveEventSource`, and a future LLM provider implements `DecisionProvider`. A
-TTS speech source would replace the paired-audio branch of the performer. The controller, queue and performer
-stay the same.
+## Voices (`src/pages/characters/VoiceSettings.tsx`)
 
-### Scheduling rules
-
-- **Speech is never interrupted.** A plan runs to completion. Events that arrive meanwhile are decided and
-  queued. Only non-speech reactions, such as a nod, can be cut short by a more important plan.
-- **Priority:** big gift 60, gift 50, follow 40, operator line 35, like milestone 30, comment with a topic 20,
-  welcome 15, chat 10, nod 5, like reaction 3. Equal priorities run in arrival order.
-- **Merging:** joins merge into a waiting welcome ("Mochi, Yuki และอีก 2 คน"). Follows merge the same way.
-  Repeated gifts of the same kind from one viewer become one combo thank-you.
-- **Throttling:** at most 3 waiting comments (the oldest is dropped), 1 welcome, 1 follow thanks, 1 like
-  reaction, and 10 plans in total. Waiting plans expire: chat after about 12–25 s, welcomes after 15 s, gifts
-  after 90 s.
-- **Likes:** counted silently. Every 40 likes Airina gives a quiet smile and nod, with a 20 s cooldown, and only
-  when she is free. Every 300 likes she thanks everyone aloud.
-- **Welcomes:** each viewer is welcomed once per session, with a 12 s cooldown between welcome greetings.
-- **Comments:** keywords select a topic (hello, how are you, name, compliment, question). Ordinary chat gets a
-  spoken reply only when Airina is free and has not talked in the last 8 s. Otherwise she gives a listening nod,
-  or reads the comment without answering when she is busy.
-- **Idle:** when nothing is waiting, a held pose returns to natural Living Idle after 0.9 s.
-
-### Event status trail
-
-Every event is shown as received, then one of: **ignored** (with the reason), **queued** (also when merged), then
-**responding**, **done** or **dropped** (queue cap, expiry or session end). The Runtime Inspector shows the counters,
-the queue with priorities and deadlines, the avatar's behavior, expression, animation and speech, and the last
-decisions.
-
-### Speech and subtitles
-
-- No TTS or network calls are made. A response is subtitle-only unless its library line has paired audio.
-- Audio can be paired only with a line whose text contains no placeholders. The line is locked while it has
-  audio. When the audio plays, the subtitle shows that exact line.
-- Paired audio uses the page's single `AudioPlayer`. It loads only when nothing is playing, and the Behavior
-  Controller plays it with `speak: true`. Subtitle-only responses always use `speak: false`, so audio that is
-  already loaded is never replayed with the wrong text.
-- Speech in Thai always calls the character Airina.
-- Airina's voice pack (`npm run voice`, `scripts/generate-voice.ts`) is rendered offline, once per fixed line,
-  with the `[น่ารักสดใส]` style prefix (sent to the TTS only). `src/live/voicePack.ts` loads
-  `voice/airina/manifest.json` and pairs files with library lines by exact text. `SpeechLibrary.next()` prefers voiced
-  lines in a category when any exist.
+Voice profiles are edited on the Characters page and saved with `PUT /v1/characters/:id` (the exact backend body:
+`characterInput()`). Providers come from `GET /v1/tts/providers`; voices from `GET /v1/tts/voices` (search, Cartesia
+language filter and `nextCursor` paging); manual provider voice IDs are always allowed; Gemini profiles carry a
+voice instruction. **Audition** calls `POST /v1/tts/preview` (paid, needs `ALLOW_REAL_AI=true`) and plays the WAV/MP3
+on its own audio element, never through a live session. The default voice changes only when the operator picks
+another one.

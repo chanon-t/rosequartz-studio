@@ -2,17 +2,19 @@
 
 An AI character livestream studio built with React, TypeScript and Three.js, featuring Airina
 (the RoseQuartz **v1.1B Smile** models). It began as a port of the RoseQuartz Character
-Playground and keeps that page intact as a technical workspace. It runs fully locally: no CDN,
-no remote services and local fonts.
+Playground and keeps that page intact as a technical workspace. Characters, voices, outfits,
+scenes and live sessions come from the RoseQuartz backend
+([rosequartz-api](https://github.com/chanon-t/rosequartz-api)); the Playground and the offline
+export still run fully locally (no CDN, local fonts).
 
 | Page | Purpose |
 | --- | --- |
-| **Characters** (`#/characters`) | Choose the character, preview her and browse outfits |
-| **Scenes** (`#/scenes`) | Lavender Hour room or the plain stage, camera presets, output frame, avatar lighting |
+| **Characters** (`#/characters`) | Backend character catalog, registry outfits, voice profiles and audition |
+| **Scenes** (`#/scenes`) | Backend scene catalog (Lavender Hour, simple stage), compatible poses and cameras, output frame, lighting |
 | **Playground** (`#/playground`) | The approved labs: expressions, morphs, gaze, motion, animation, lip sync, behavior, presets |
-| **Live Simulation** (`#/live`, default) | Session setup, then rehearse a livestream with mock viewers |
+| **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
 | **Live Studio** (`#/studio`) | Reserved for real broadcasting. Not available yet |
-| **Settings** (`#/settings`) | Renderer information and local data |
+| **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
 switching pages never reloads Airina. See [docs/architecture.md](docs/architecture.md).
@@ -25,9 +27,14 @@ switching pages never reloads Airina. See [docs/architecture.md](docs/architectu
 
 ```bash
 npm install
-npm run setup          # extracts and verifies the three private VRM files
+cp .env.example .env   # VITE_API_BASE_URL=http://localhost:8080 (the rosequartz-api origin)
 npm run dev            # http://localhost:5173
+npm run setup          # optional: bundled VRMs for the Playground wardrobe and offline export
 ```
+
+Characters, Scenes and Live Simulation need the backend running (`npm run start:dev` in
+rosequartz-api) with its assets imported; models and the Lavender Hour scene are downloaded from
+the asset registry through signed URLs and verified by SHA-256. The frontend holds no credentials.
 
 ## Commands
 
@@ -87,32 +94,27 @@ file inside the browser tab. The button is hidden in `npm run dev`, because the 
 serves unbundled modules. The original HTML is only a reference and is never reused for the
 export.
 
-## Live Simulation (Phase 5.1)
+## Live Simulation (Phase 5.2: backend sessions)
 
-1. Open **Live Simulation**. The side panel shows the session setup: character, outfit, scene,
-   pose, camera and output (9:16 or 16:9). The preview beside it shows the output as it will look.
-2. Optional: **Edit library** to adjust the Thai mock responses. To pair a local recording with
-   a fixed line, use the upload icon. The recording must say exactly that line, because the
-   subtitle shows it.
-3. **Start simulation**. Send events with the quick actions, or open **Custom event** to set the
-   viewer name, comment (and optionally a specific reply), like count, gift and quantity. You can
-   also start the **Auto audience** at Calm, Lively or Rush pace. **Stop** halts it immediately.
-4. Watch the feed status of each event (Queued, Responding, Done, Ignored or Dropped) and the
-   response line under the preview. Open **Inspector** for the queue, counters, avatar state and
-   recent decisions. Switch cameras while the simulation runs. **End simulation** returns to setup.
+1. Open **Live Simulation**. The side panel shows the session setup: **AI engine**, character,
+   outfit, voice, scene, pose, output (9:16 or 16:9) and camera. The preview shows the output.
+   - **Mock AI** is the no-cost developer mode: deterministic backend decisions and text-only
+     replies (subtitles).
+   - **Real AI** uses real Jev decisions, Gemini replies and TTS (paid), still with mock viewers.
+     It needs `ALLOW_REAL_AI=true` on the backend; a refused start is reported and never falls
+     back to mock.
+2. **Start simulation** loads the selected registry assets first, then creates the backend session
+   (`assetMode: registry`) and stages its visual snapshot.
+3. Send events with the quick actions or **Custom event**, or start the **Auto audience** (Calm,
+   Lively, Rush). These only generate events; the backend queues and answers them.
+4. The feed shows each event's backend status (Queued, Deciding, Answered, Ignored, Blocked…). The
+   line under the preview shows the response being performed (intent, emotion, audio or subtitle).
+   **Inspector** shows the session, backend counters and queue, recent responses and avatar state.
+5. **End** stops playback immediately and ends the session. A session already active elsewhere is
+   shown with an **End it** action.
 
-**Airina's voice.** `STUDIO_TTS_TOKEN=… npm run voice` renders every fixed-text sample line
-once, through the studio TTS service (voice `cookie`, style prefix `[น่ารักสดใส]`), into
-`public/voice/airina/` (git-ignored, ~4 MB). The Live page pairs those files with matching
-lines automatically, so Airina speaks with lip sync and the subtitle shows the exact line.
-Voiced lines are preferred over `{name}` templates. Re-run after adding fixed lines (only
-missing ones are rendered; `-- --force` re-renders all). The token is read from the
-environment only, and the web app itself never calls the TTS service.
-
-Responses are rule-based (no LLM, TTS or platform calls at runtime). Speech never gets interrupted, gifts
-wait their turn and are thanked first, joins and gift combos merge, likes are counted quietly,
-and Airina returns to Living Idle when nothing is happening. The rules and interfaces are in
-[docs/architecture.md](docs/architecture.md).
+Playback follows the backend acknowledgement contract (`playing` when playback really starts,
+`completed` when it finishes, `failed` when it cannot). See [docs/architecture.md](docs/architecture.md).
 
 ## Motion Lab: Living Idle (Phase 3.1)
 
@@ -238,14 +240,17 @@ src/data/        characters (approved outfits), expression catalogue, preset sto
   animations/        library registry (auto-discovers clips/ and src/assets/animations/),
                      clips/ (code-authored animations), imported.ts (IndexedDB VRMA store, prefs)
 src/assets/animations/  permanent project VRMA files (+ optional JSON sidecars)
-src/runtime/     AvatarRuntime (the shared Viewer, outfit reuse, staging) + React provider/slot
-src/live/        framework-independent live pipeline: events, mock sources, decisions,
-                 speech library, performer, LiveSessionController
-src/studio/      SessionConfig, character and scene catalogue, persisted studio store
+src/runtime/     AvatarRuntime (the shared Viewer, model reuse, staging) + React provider/slot
+src/api/         typed backend client (VITE_API_BASE_URL) and contract types
+src/assets/      registry.ts: signed-URL asset downloads, SHA-256 checks, in-memory cache
+src/live/        framework-independent live client: mock event sources, BackendLiveSession
+                 (SSE, events, acks), ResponsePlayback, createLiveRuntime
+src/studio/      backend catalog, SessionConfig + selection, scene runtimes, runtime profiles,
+                 persisted studio store
 src/app/         studio shell (navigation) and hash router
-src/pages/       Characters, Scenes, Playground, Live Simulation (+ live/ components),
-                 Live Studio, Settings
-src/data/live/   mock audience (names, comments, gifts) and sample Thai speech
+src/pages/       Characters (+ characters/VoiceSettings), Scenes, Playground,
+                 Live Simulation (+ live/ components), Live Studio, Settings
+src/data/live/   mock audience (names, comments, gifts)
 src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
                  panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab),
                  AnimationPanel (Animation Lab), LipSyncPanel (Lip Sync), labState

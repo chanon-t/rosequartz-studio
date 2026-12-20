@@ -1,9 +1,11 @@
 // Minimal hash router (no dependency): #/characters, #/live, …
 import { useSyncExternalStore } from 'react'
+import { isOfflineBuild } from '../engine/assets.ts'
 
 export const ROUTES = ['characters', 'scenes', 'playground', 'live', 'studio', 'settings'] as const
 export type Route = (typeof ROUTES)[number]
-export const DEFAULT_ROUTE: Route = 'live'
+/** Live Simulation needs the backend; the portable offline export opens the Playground. */
+export const DEFAULT_ROUTE: Route = isOfflineBuild() ? 'playground' : 'live'
 
 const parse = (): Route => {
   const id = (globalThis.location?.hash ?? '').replace(/^#\/?/, '').split(/[?/]/)[0] as Route

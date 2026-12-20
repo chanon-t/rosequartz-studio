@@ -21,7 +21,6 @@ import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type M
 import { StaleLoadError } from '../engine/Viewer.ts'
 import { outfitSource } from '../runtime/AvatarRuntime.ts'
 import { useRuntime, useRuntimeError } from '../runtime/RuntimeContext.tsx'
-import { studio } from '../studio/store.ts'
 import { cloneIdle, exportIdleJson, IDLE_PROFILES, loadIdle, parseIdleJson, saveIdle, type IdleProfileId } from '../data/motions/idle.ts'
 import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
@@ -242,7 +241,12 @@ export function Playground() {
     const cur = modelRef.current
     const file = localFileRef.current
     if (cur.key === 'local' && file) void load(fileSource(file), file)
-    else void load(outfitSource(cur.key && cur.key !== 'local' ? cur.key : studio.get().session.outfitId))
+    else {
+      // Keep the model the shared runtime already shows (e.g. a registry outfit staged by
+      // Characters or Live Simulation); otherwise the bundled default outfit.
+      const shown = runtime?.source
+      void load(shown && shown.key !== 'local' ? shown : outfitSource(cur.key && cur.key !== 'local' ? cur.key : DEFAULT_OUTFIT))
+    }
   }, [viewer, load, runtime])
 
   // ----- Living Idle → viewer (config objects are replaced, never mutated) -----
@@ -657,7 +661,8 @@ export function Playground() {
     behavior.run(request)
   }
 
-  const outfitLabel = model.key === 'local' ? model.title : (outfitById(model.key)?.label ?? outfitById(DEFAULT_OUTFIT)!.label)
+  const outfitLabel =
+    model.key === 'local' ? model.title : (outfitById(model.key)?.label ?? (runtime?.source?.key === model.key ? runtime.source.label : outfitById(DEFAULT_OUTFIT)!.label))
 
   return (
     <>

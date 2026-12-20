@@ -28,3 +28,8 @@ screenshots/
 
 # generated TTS voice (render locally with `npm run voice`)
 public/voice/
+
+# local environment
+.env
+.env.local
+.env.*.local
