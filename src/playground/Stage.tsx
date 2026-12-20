@@ -32,6 +32,11 @@ export function ViewerHost({ forceCpu, onViewer, onStartError }: { forceCpu: boo
 }
 
 export interface StageProps {
+  room: boolean
+  canRoom: boolean
+  toggleRoom():void
+  portrait:boolean
+  togglePortrait():void
   forceCpu: boolean
   onViewer(v: Viewer | null): void
   onStartError(msg: string): void
@@ -61,7 +66,7 @@ export function Stage(p: StageProps) {
   const overlayTitle = p.startError ? 'Unable to start viewer' : p.overlay.title
   const overlayDetail = p.startError || p.overlay.detail
   return (
-    <section id="stage" aria-label="3D viewport" className={p.expanded ? 'expanded' : undefined}>
+    <section id="stage" aria-label="3D viewport" className={(p.expanded ? 'expanded ' : '') + (p.room ? 'lavender ' : '') + (p.portrait ? 'portrait' : '')}>
       <ViewerHost forceCpu={p.forceCpu} onViewer={p.onViewer} onStartError={p.onStartError} />
       <div className="dressTop">
         <button className="floating" id="outfit" aria-expanded={p.popover === 'wardrobe'} title="Choose outfit" disabled={p.busy} onClick={() => toggle('wardrobe')}>
@@ -90,6 +95,8 @@ export function Stage(p: StageProps) {
         </div>
       </div>
       <div className="sceneTop">
+        {p.canRoom && <button id="studio" className="floating" title={p.room?'Return to the plain stage':'Sit at the desk in Lavender Hour'} aria-pressed={p.room} onClick={p.toggleRoom}>{p.room?'Lavender Hour':'3D room'}</button>}
+        {p.room && <button id="vertical" className="floating" title="Portrait preview" aria-pressed={p.portrait} onClick={p.togglePortrait}>9:16</button>}
         <button id="light" className="floating" aria-expanded={p.popover === 'scene'} title="Lighting and background" onClick={() => toggle('scene')}>
           <Icon name="sun" />
         </button>
@@ -104,7 +111,7 @@ export function Stage(p: StageProps) {
             <Icon name="undo" />
           </button>
         </div>
-        <div className="smallTitle">Background</div>
+        {p.room ? <p>Room lighting is baked. Adjust the light on Airina below.</p> : <><div className="smallTitle">Background</div>
         <div id="swatches">
           {BACKGROUNDS.map(([a, b], i) => (
             <button
@@ -117,6 +124,7 @@ export function Stage(p: StageProps) {
             />
           ))}
         </div>
+        </>}
         <div id="lighting">
           <Range name="Brightness" value={p.light.brightness} onChange={(v) => p.setLight({ brightness: v })} min={30} max={160} step={1} reset={100} fmt={(x) => x + '%'} />
           <Range name="Light angle" value={p.light.angle} onChange={(v) => p.setLight({ angle: v })} min={-140} max={140} step={1} reset={-30} fmt={(x) => x + '°'} />
@@ -127,7 +135,7 @@ export function Stage(p: StageProps) {
           {FRAME_LABELS.map(([f, label]) => (
             <button key={f} className={p.frame === f ? 'on' : ''} data-frame={f} onClick={() => p.chooseFrame(f)}>
               <Icon name={f} />
-              {label}
+              {p.room ? ({face:'Close',bust:'Live',body:'Room'}[f]) : label}
             </button>
           ))}
           <span className="divider"></span>

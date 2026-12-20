@@ -103,3 +103,29 @@ nav{gap:0;padding-inline:min(var(--pad),12px)}nav button{font-size:13px;padding:
 .behaviorGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .behaviorGrid .btn{min-width:0;padding:0 6px}.behaviorGrid .behaviorActive{border-color:var(--primary);background:var(--pale);color:var(--deep)}
 #behavior .fileActions{margin-top:14px}.behaviorHint{font-size:13px}
+
+#stage.portrait{container-type:size;background:#272135}
+.portrait .viewHost{width:min(100cqw,56.25cqh);height:min(100cqh,177.77778cqw);margin:auto}
+#studio,#vertical{font-size:13px;font-weight:650;padding:0 12px}
+#studio[aria-pressed=true],#vertical[aria-pressed=true]{background:#efe5ff;color:#572f89}
+@media(max-width:940px){
+ #outfitLabel{max-width:98px}
+ #studio,#vertical{font-size:12px;padding:0 6px}
+ .sceneTop{gap:5px}
+}
+@media(max-width:760px){
+ #outfitLabel{max-width:65px}
+ #outfit{padding:0 7px;gap:3px}
+}
+@media(max-width:360px){#outfitLabel{display:none}}
+/* Keep the hands and tabletop unobstructed in the live preview. */
+#stage.lavender{--tool-space:73px;background:#29233a;container-type:size}
+.lavender .viewHost{bottom:var(--tool-space)}
+.lavender.portrait .viewHost{width:min(100cqw, calc((100cqh - var(--tool-space))*9/16));height:min(calc(100cqh - var(--tool-space)),177.77778cqw)}
+.lavender .bottom{bottom:10px}
+.lavender .dock{background:#393148;border-color:#ffffff20;color:#f6ecff;box-shadow:none}
+.lavender .dock button{color:#f6ecff}
+.lavender .dock button:hover{background:#49405a}
+.lavender .dock button.on{background:#ede4ff;color:#5c3383}
+.lavender .dock .divider{background:#ffffff28}
+@media(max-width:760px){#stage.lavender{--tool-space:52px}.lavender .bottom{bottom:5px}}

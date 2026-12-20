@@ -8,7 +8,7 @@ import type { BoneName } from '../../engine/motion/types.ts'
 type Vec = [number, number, number]
 type Tracks = KeyframeAnimation['tracks']
 type Side = 'right' | 'left'
-type Shape = 'rest' | 'fan' | 'wave' | 'waveReturn' | 'offer' | 'soft' | 'point' | 'cup' | 'near'
+type Shape = 'desk' | 'rest' | 'fan' | 'wave' | 'waveReturn' | 'offer' | 'soft' | 'point' | 'cup' | 'near'
 export interface Arm {
   upper: Vec
   fore: Vec
@@ -20,6 +20,7 @@ export interface Arm {
 // Each row describes one silhouette. Change the four principal curl angles,
 // finger fan and thumb opposition together so the hand has a coherent gesture.
 const shapes: Record<Shape, [number, number, number, number, number, number]> = {
+  desk:  [13, 11, 13, 15, 2, -1],
   rest:  [7, 10, 14, 18, 3, 3],
   fan:   [3,  2,  5,  9, 9, 12],
   wave:  [3,  5,  9, 13, 6, 6],

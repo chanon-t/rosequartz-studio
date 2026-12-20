@@ -100,6 +100,8 @@ export function Playground() {
   // Living Idle: OFF by default (approved static baseline); tuning persists in this browser.
   const [idle, setIdle] = useState<IdleState>(() => ({ enabled: false, paused: false, ...loadIdle() }))
 
+  const [wantRoom,setWantRoom] = useState(true)
+  const [portrait,setPortrait] = useState(false)
   const [seated, setSeated] = useState(false)
   const beforeSeat = useRef<Pick<IdleState, 'enabled' | 'paused'> | null>(null)
   const [frame, setFrameState] = useState<Frame>('face')
@@ -261,7 +263,9 @@ export function Playground() {
   const [imported, setImported] = useState<LibraryEntry[]>([])
   const [animPrefs, setAnimPrefs] = useState(loadPrefs)
   const [animBusy, setAnimBusy] = useState(false)
+  const inRoom = !!(wantRoom && viewer && !viewer.cpu && rose)
   const changeSeat = (on: boolean) => {
+    if(!on && inRoom) setWantRoom(false)
     if (on) {
       beforeSeat.current = { enabled: idle.enabled, paused: idle.paused }
       setIdle((s) => ({ ...s, enabled: true, paused: false }))
@@ -279,6 +283,16 @@ export function Playground() {
     else if (seated) viewer?.setSeated(true)
   }, [seated, rose, viewer, modelRev])
 
+  useEffect(() => {
+    if(!viewer) return
+    if(inRoom && !seated)changeSeat(true)
+    if(!inRoom)setPortrait(false)
+    void viewer.setRoom(inRoom).catch(error=>{
+      console.error(error)
+      setWantRoom(false)
+      notify('Room could not open. Using the standard stage.')
+    })
+  },[viewer,inRoom])
   const animEntries = [...BUILT_IN_ANIMATIONS, ...imported]
   const animSel = animEntries.find((e) => e.meta.id === animPrefs.selected) ?? animEntries.find((e) => e.playable) ?? null
   const animItem = (e: LibraryEntry | null) => (e ? (animPrefs.items[e.meta.id] ?? { loop: e.meta.loop, speed: e.meta.speed }) : { loop: false, speed: 1 })
@@ -684,6 +698,14 @@ export function Playground() {
       </header>
       <main>
         <Stage
+          room={inRoom}
+          canRoom={rose && !!viewer && !viewer.cpu}
+          toggleRoom={()=>{
+            if(inRoom) changeSeat(false)
+            else {setWantRoom(true);chooseFrame('bust')}
+          }}
+          portrait={portrait}
+          togglePortrait={()=>{if(!portrait)chooseFrame('bust');setPortrait(!portrait)}}
           forceCpu={params.get('renderer') === 'cpu'}
           onViewer={onViewer}
           onStartError={onStartError}

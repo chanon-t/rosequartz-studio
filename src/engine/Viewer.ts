@@ -21,7 +21,9 @@ import {
   type Weights,
 } from './expressions.ts'
 import { seatPreview } from './motion/seatPreview.ts'
-import { SITTING } from '../data/motions/seated.ts'
+import { supportHands } from '../room/desk.ts'
+import { Lavender } from '../room/Lavender.ts'
+import { SITTING, AT_DESK } from '../data/motions/seated.ts'
 import { MotionController } from './motion/MotionController.ts'
 import type { PlayOptions } from './animation/AnimationPlayer.ts'
 import type { AnimationState, ClipData } from './animation/types.ts'
@@ -230,8 +232,42 @@ export class Viewer {
     this.reframe()
   }
 
+  room: Lavender | null = null
+  private roomPromise: Promise<Lavender> | null = null
+  private roomRequested = false
+  async setRoom(on:boolean) {
+    if (this.cpu || this.disposed) return
+    this.roomRequested=on
+    if(on && !this.room){
+      const room = await (this.roomPromise ??= Lavender.create().catch(e => { this.roomPromise=null; throw e }))
+      if(this.disposed) { room.dispose(); return }
+      if(!this.room) {
+        this.room=room
+        room.root.visible=false
+        this.scene.add(room.root)
+      }
+    }
+    if (!this.room || this.roomRequested!==on || this.room.root.visible===on) return
+    this.room.root.visible=on
+    this.controls.maxPolarAngle=on ? 1.65 : Math.PI-.25
+    this.ambient.color.setHex(on ? 0xf8e5ff : 0xfffaff)
+    this.light.color.setHex(on ? 0xffeadf : 0xfffbff)
+    this.seatVisibility()
+    if (this.motion.posture) this.motion.posture=on ? AT_DESK : SITTING
+    this.reframe()
+  }
+  private seatVisibility(){
+    const stool=this.scene.getObjectByName('Seat reference')
+    if(stool)stool.visible=!this.room?.root.visible
+  }
   reframe(resize = false, last = 1): void {
     const c = this.camera, k = this.controls, a = this.view()
+    if (this.room?.root.visible) {
+      this.room.frame(c,k,this.frame)
+      this.dirty=true
+      return
+    }
+    if (c.fov!==FOV){c.fov=FOV;c.updateProjectionMatrix()}
     k.minDistance = this.h * 0.158
     k.maxDistance = this.h * 5.2
     if (resize) c.position.sub(k.target).multiplyScalar(this.height(c.aspect) / this.height(last)).add(k.target)
@@ -290,6 +326,7 @@ export class Viewer {
     this.motion.attach(vrm, source.key)
     if (this.motion.posture) {
       this.releaseSeat = seatPreview(vrm, this.scene)
+      this.seatVisibility()
       this.resetSeatSprings(vrm)
     }
     const meshes: MorphMesh[] = []
@@ -442,6 +479,7 @@ export class Viewer {
     // 1–2. Procedural body/head motion and skeletal animation (relative to the reference pose).
     const manual = this.g[0] !== 0 || this.g[1] !== 0
     if (live) this.motion.update(dt, this.comparing || this.track || manual ? 'locked' : 'free')
+    if(this.motion.posture===AT_DESK && this.room?.root.visible) supportHands(this.vrm)
     this.emitAnimation(now)
 
     // 5. Blink timing (seeded while Living Idle runs, original timing otherwise).
@@ -507,6 +545,7 @@ export class Viewer {
         if (live) sw.poseVersion++
       }
       // 7. Render.
+      if(this.room?.root.visible) this.room.update(this.camera)
       this.renderer.render(this.scene, this.camera)
     }
   }
@@ -531,7 +570,8 @@ export class Viewer {
     this.releaseSeat?.()
     if (on && this.motion.player.needsStanding) this.motion.player.stop(false)
     this.releaseSeat = on ? seatPreview(vrm, this.scene) : null
-    this.motion.posture = on ? SITTING : null
+    this.seatVisibility()
+    this.motion.posture = on ? (this.room?.root.visible ? AT_DESK : SITTING) : null
     this.motion.update(0, 'locked')
     if (!this.motion.running) this.motion.restorePose()
     this.resetSeatSprings(vrm)
@@ -663,13 +703,17 @@ export class Viewer {
     r.setScissor(0, 0, a, a)
     r.setScissorTest(true)
     r.setViewport(0, 0, a, a)
+    const room = this.room?.root.visible ? this.room.root : null
+    if(room)room.visible=false
     r.render(this.scene, rc)
+    if(room)room.visible=true
     const c = document.createElement('canvas')
     c.width = c.height = 224
     c.getContext('2d')!.drawImage(this.canvas, 0, this.canvas.height - 224, 224, 224, 0, 0, 224, 224)
     r.setScissorTest(false)
     r.setViewport(0, 0, this.canvas.width / ratio, this.canvas.height / ratio)
     if (live) this.motion.applyPose()
+    if (this.motion.posture===AT_DESK && this.room?.root.visible) supportHands(this.vrm)
     this.dirty = true
     return (this.cache[key] = c.toDataURL('image/webp', 0.94))
   }
@@ -691,6 +735,9 @@ export class Viewer {
     this.controls.removeEventListener('start', this.onStart)
     this.controls.removeEventListener('end', this.onEnd)
     this.controls.dispose()
+    this.room?.dispose()
+    this.room = null
+    this.roomPromise=null
     this.releaseSeat?.()
     this.releaseSeat = null
     if (this.vrm) {
