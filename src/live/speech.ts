@@ -50,7 +50,8 @@ export function fillTemplate(text: string, v: SpeechVars): string {
     .trim()
 }
 
-export const SPEECH_KEY = 'rosequartz.live.speech.v1'
+// v2: sample set with fixed (voiceable) lines per category.
+export const SPEECH_KEY = 'rosequartz.live.speech.v2'
 
 const samples = (): SpeechLine[] =>
   Object.entries(SAMPLE_LINES).flatMap(([category, list]) =>
@@ -153,9 +154,11 @@ export class SpeechLibrary {
     this.changed()
   }
 
-  /** Next line of a category, in turn. */
+  /** Next line of a category, in turn. Voiced lines (paired audio) are preferred when any exist. */
   next(category: SpeechCategory): SpeechLine | null {
-    const list = this.list(category)
+    const all = this.list(category)
+    const voiced = all.filter((l) => l.audio && this.audio.has(l.id))
+    const list = voiced.length ? voiced : all
     if (!list.length) return null
     const i = (this.cursor.get(category) ?? 0) % list.length
     this.cursor.set(category, i + 1)

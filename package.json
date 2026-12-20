@@ -9,6 +9,7 @@
   },
   "scripts": {
     "setup": "node scripts/setup-assets.ts",
+    "voice": "node scripts/generate-voice.ts",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

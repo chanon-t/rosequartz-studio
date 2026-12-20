@@ -101,7 +101,15 @@ export.
    response line under the preview. Open **Inspector** for the queue, counters, avatar state and
    recent decisions. Switch cameras while the simulation runs. **End simulation** returns to setup.
 
-Responses are rule-based (no LLM, TTS or platform calls). Speech never gets interrupted, gifts
+**Airina's voice.** `STUDIO_TTS_TOKEN=… npm run voice` renders every fixed-text sample line
+once, through the studio TTS service (voice `cookie`, style prefix `[น่ารักสดใส]`), into
+`public/voice/airina/` (git-ignored, ~4 MB). The Live page pairs those files with matching
+lines automatically, so Airina speaks with lip sync and the subtitle shows the exact line.
+Voiced lines are preferred over `{name}` templates. Re-run after adding fixed lines (only
+missing ones are rendered; `-- --force` re-renders all). The token is read from the
+environment only, and the web app itself never calls the TTS service.
+
+Responses are rule-based (no LLM, TTS or platform calls at runtime). Speech never gets interrupted, gifts
 wait their turn and are thanked first, joins and gift combos merge, likes are counted quietly,
 and Airina returns to Living Idle when nothing is happening. The rules and interfaces are in
 [docs/architecture.md](docs/architecture.md).

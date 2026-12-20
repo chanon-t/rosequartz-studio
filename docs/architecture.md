@@ -104,3 +104,7 @@ decisions.
   Controller plays it with `speak: true`. Subtitle-only responses always use `speak: false`, so audio that is
   already loaded is never replayed with the wrong text.
 - Speech in Thai always calls the character Airina.
+- Airina's voice pack (`npm run voice`, `scripts/generate-voice.ts`) is rendered offline, once per fixed line,
+  with the `[น่ารักสดใส]` style prefix (sent to the TTS only). `src/live/voicePack.ts` loads
+  `voice/airina/manifest.json` and pairs files with library lines by exact text. `SpeechLibrary.next()` prefers voiced
+  lines in a category when any exist.

@@ -25,3 +25,6 @@ screenshots/
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+
+# generated TTS voice (render locally with `npm run voice`)
+public/voice/

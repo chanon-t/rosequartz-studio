@@ -5,6 +5,7 @@ import { navigate, setLeaveGuard } from '../app/router.ts'
 import { createLiveRuntime, type LiveRuntime } from '../live/createLiveRuntime.ts'
 import type { SessionSnapshot } from '../live/LiveSessionController.ts'
 import { speechLibrary } from '../live/speech.ts'
+import { applyVoicePack, pairVoice } from '../live/voicePack.ts'
 import { Icon } from '../playground/Icon.tsx'
 import { LoadingVeil, RuntimeSlot, useRuntime } from '../runtime/RuntimeContext.tsx'
 import { CAMERA_FRAME, describeSession, lookFor, sceneById, type CameraPreset, type SessionConfig } from '../studio/session.ts'
@@ -28,6 +29,16 @@ export function LiveSimulationPage() {
   const library = speechLibrary()
   const [, libVersion] = useReducer((x: number) => x + 1, 0)
   useEffect(() => library.subscribe(libVersion), [library])
+  // Airina's pre-rendered voice (npm run voice): pair matching lines, also after edits/restores.
+  useEffect(() => {
+    let alive = true
+    void applyVoicePack(library).then((n) => alive && n > 0 && notify(`Airina's voice ready · ${n} lines`))
+    const off = library.subscribe(() => pairVoice(library))
+    return () => {
+      alive = false
+      off()
+    }
+  }, [library, notify])
 
   const running = snap?.phase === 'live'
   const scene = sceneById(config.sceneId)
