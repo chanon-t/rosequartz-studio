@@ -1,6 +1,7 @@
 // Static diffuse, cosine-weighted accessibility and soft direct lighting.
 // Uses the Embree 4 C ABI. Geometry and emitter coordinates are in metres.
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <algorithm>
 #include <vector>
@@ -33,7 +34,8 @@ bool clear(P o,P d,float t){
 }
 constexpr float TAU=6.2831853f;
 float sat(float x){return clamp(x,0.f,1.f);}
-int main(){
+int main(int argc, char** argv){
+ const bool screen=argc<2 || strcmp(argv[1],"--orb-lighting")!=0;
  FILE*f=fopen("raw","rb");unsigned N,T;fread(&N,4,1,f);fread(&T,4,1,f);
  vector<Vertex>a(N);vector<unsigned>b(3*T);fread(a.data(),sizeof(Vertex),N,f);fread(b.data(),12,T,f);fclose(f);
  H d=rtcNewDevice(nullptr);scene=rtcNewScene(d);H g=rtcNewGeometry(d,0);
@@ -82,7 +84,7 @@ int main(){
    }
   }
   if(p.x>.98f)lit({2.11f,1.41f,.82f},{0,.16,0},{0,0,.08f},{1,.53,.24},.08,.34);
-  if(p.z>.22f&&p.z<1.02f&&p.y>.65f)lit({0,.883f,.56f},{.23,0,0},{0,.11f,0},{.52,.57,1},.033,.027);
+  if(screen&&p.z>.22f&&p.z<1.02f&&p.y>.65f)lit({0,.883f,.56f},{.23,0,0},{0,.11f,0},{.52,.57,1},.033,.027);
   // Soft occlusion from the seated host, independent of her individual poses.
   if(p.y<.704f){
     float r=p.x*p.x+(p.z-.126f)*(p.z-.126f);

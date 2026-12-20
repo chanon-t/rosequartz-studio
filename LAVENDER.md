@@ -1,27 +1,29 @@
 # Airina · Lavender Hour
 
-This archive contains the changes for the existing rosequartz-studio project. It leaves the approved VRMs, their checksums, the audio pipeline and the dependency lockfile untouched. To try the scene without a checkout, open Airina-Lavender-Hour.html in Chrome with WebGL 2 enabled.
+Open **Playground** (`#/playground`) and choose the 3D room. The bundled room and the Studio's registry scene both use the `lavender-v1` renderer. The original room file and all three VRMs retain their approved checksums.
 
-## Apply in a local working copy
+## Cameras and seating
 
-Start with the version of rosequartz-studio that includes the Happy eyelids, seated posture and the fix for continuing speech between behaviors. Extract the included src and tools paths into that project, reviewing any local differences before replacing existing files. Use the project's usual npm install and npm run setup if it is a fresh checkout. npm run dev opens the Playground. npm run build:offline emits the original project's offline filename.
+**Room** shows the floating Broadcast Orb above the desk. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. **Desk** and **Close** look towards Airina from directly behind the Orb. The housing disappears on that sightline and when passing through it.
 
-## Controls
+The Orb is a visual prop. Its hover runs in the viewer's existing frame loop. Camera presets remain stable. Live Simulation, Live Studio and broadcast output lock the camera and hide the Orb, even on wide shots. Only orbitable views can show it.
 
-Live opens at the desk. Room gives an overview, Close frames the face and 9:16 previews a vertical stream. Drag to orbit, right-drag to pan, scroll or pinch to zoom. Click a preset again to reset the camera. The Lavender Hour switch returns to the original stage. Click 3D room to return. The desk pose is designed for the three included outfits. A standing-only animation exits the room. CPU fallback and local third-party VRMs use the regular stage.
+The right hand rests on top of the left in Lavender Hour. `src/room/desk.ts` releases the desk support separately for each gesturing arm. The regular stage keeps its original lap pose. Imported clips can still intersect furniture.
 
-## Scene
+## Scene data
 
-src/room/lavender.json contains the ready-to-render indexed meshes, lighting and eleven compressed texture maps. No asset request or separate lighting build is needed to run the room. The window view is an illustrated dusk skyline on a distant curved mesh. Indoor props have real depth, including the curtains, knitted throw, bedding, microphone, computer, desk, chair, cup, plants, shelves and lamp. The camera hides near walls and the monitor at blocking angles. The room's baked lighting is fixed. The lighting controls adjust the avatar. src/room/desk.ts blends low wrist positions into a supported desk pose. Unusual imported poses can still intersect furniture.
+The v1 file includes the original workstation. `src/room/Lavender.ts` skips its four mesh groups and unused textures during decoding. `src/room/BroadcastOrb.ts` builds the pearl shell, glass and illuminated trim in Three.js. The scene's existing materials, textures, dusk panorama and furniture remain in place.
 
-## Optional rebuild of the mesh and light data
+The old screen light and equipment shadows are baked into surrounding surfaces. `src/room/orbLighting.json` holds compressed colour differences for the floor, desk, chair and cup, applied only to the exact packed mesh in the bundled v1 file. The room test verifies the source digest and byte ranges. No registry change or separate lighting build is needed to run the room.
 
-The authoring scripts run independently of the web app. The included WebPs are the bake inputs. The optional textures.mjs regenerates every procedural tile except the illustrated dusk.webp and requires ImageMagick convert. The bake was run on Linux with Node 24, the project dependencies including meshoptimizer 1.1.1, g++ with OpenMP and Embree 4. The C++ helper uses the Embree 4 single-ray C ABI.
+## Optional lighting rebuild
+
+The authoring scripts use the included WebPs. The bake uses Node 24, project dependencies, g++ with OpenMP and the Embree 4 single-ray C ABI on Linux.
 
 ```sh
 cd tools/room
 g++ -std=c++17 -O3 -fopenmp light.cpp -l:libembree4.so.4 -o light
-SAMPLES=92 node build.mjs
+SAMPLES=92 node build.mjs --orb-lighting
 ```
 
-The script writes raw, lit and light locally. Only the regenerated src/room/lavender.json is needed at runtime. Edits to baked object transforms should be made before lighting in kit.mjs. The camera, decorative lamp halos and contact shadows live in src/room/Lavender.ts.
+This command omits the four equipment groups from ray intersections and disables the screen emitter. It writes the lighting differences against the original vertex layout. The intermediates `raw`, `lit` and `light` stay local. Running without `--orb-lighting` rebuilds the legacy base file, changing its checksum. Reserve that for a separately versioned scene.

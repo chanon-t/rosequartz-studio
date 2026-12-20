@@ -560,7 +560,7 @@ export class Viewer {
         if (live) sw.poseVersion++
       }
       // 7. Render.
-      if(this.room?.root.visible) this.room.update(this.camera)
+      if(this.room?.root.visible) this.room.update(this.camera, this.controls.enabled, dt)
       this.renderer.render(this.scene, this.camera)
     }
   }

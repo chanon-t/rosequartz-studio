@@ -20,8 +20,8 @@ function atSeat(desk:boolean) {
       spine: keys([0, 3, 0, 0]),
       chest: keys([0, -1, 0, 0]),
       neck: keys([0, -2, 0, 0]),
-      ...arm('right', [[0, desk ? deskArm : lap]]),
-      ...arm('left', [[0, desk ? deskArm : { ...lap, fore: [.374, -.115, .91], fingers: [.21, -.17, .94] }]]),
+      ...arm('right', [[0, desk ? upperHand : lap]]),
+      ...arm('left', [[0, desk ? lowerHand : { ...lap, fore: [.374, -.115, .91], fingers: [.21, -.17, .94] }]]),
     },
   })
   const rest = newSample(seat.bones)
@@ -38,9 +38,15 @@ function atSeat(desk:boolean) {
   }
 }
 
-const deskArm: typeof lap = {
-  upper:[-.27,-.92,.31], fore:[.267,.278,.927], fingers:[.54,-.078,.838],
-  palm:[.12,-.98,-.08], shape:'desk',
+// Rest the right hand diagonally over the left. Poses use the right-side
+// convention from arm(), which mirrors directions for the left arm.
+const lowerHand: typeof lap = {
+  upper: [-.26, -.92, .36], fore: [.44, .26, .86], fingers: [.84, .029, .54],
+  palm: [.035, -.98, -.025], shape: 'desk',
+}
+const upperHand: typeof lap = {
+  upper: [-.23, -.92, .45], fore: [.37, .36, .87], fingers: [.72, -.133, .68],
+  palm: [.055, -.99, -.09], shape: 'desk',
 }
 export const SITTING = atSeat(false)
 export const AT_DESK = atSeat(true)

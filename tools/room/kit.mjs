@@ -4,6 +4,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
+import {writeOrbLighting} from './orbLighting.mjs'
 import {gzipSync} from 'node:zlib'
 export {T}
 export const {sin,cos,PI,sqrt,abs,pow,exp,min,max}=Math, tau=2*PI
@@ -103,6 +104,7 @@ export function star(mat,x,y,z,r,d=.005,q=.45,rot=[0,0,0]){
  return shape(mat,x,y,z,s,d,r*.038,rot)
 }
 export function finish(){
+ const orb=process.argv.includes('--orb-lighting')
  const groups=[],vv=[],ff=[];let count=0,tri=0
  for(let [id,s] of geom){
    const [prop,map,fx]=id.split('|')
@@ -120,7 +122,8 @@ export function finish(){
    const flat=new Float32Array(p.count*9)
    for(let i=0;i<p.count;i++){flat.set([p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i),c.getX(i),c.getY(i),c.getZ(i)],i*9)}
    vv.push(Buffer.from(flat.buffer))
-   if(!['emit','sheer','halo','sky','unlit','glass'].includes(fx)){
+   const removed=orb && ['Monitor','Keyboard','Condenser','Workstation'].includes(prop)
+   if(!removed && !['emit','sheer','halo','sky','unlit','glass'].includes(fx)){
      ff.push(Buffer.from(Uint32Array.from(g.index.array,a=>a+count).buffer))
      tri+=g.index.count/3
    }
@@ -129,8 +132,9 @@ export function finish(){
  }
  console.log(groups.length,'draws',count,'vertices',tri,'triangles')
  fs.writeFileSync('raw',Buffer.concat([Buffer.from(new Uint32Array([count,tri]).buffer),...vv,...ff]))
- execFileSync('./light',[],{stdio:'inherit'})
+ execFileSync('./light',orb?['--orb-lighting']:[],{stdio:'inherit'})
  const rgb=fs.readFileSync('lit')
+ if(orb)return writeOrbLighting(groups,rgb)
  const data=[]
  let packedTris=0
  for(const batch of groups){

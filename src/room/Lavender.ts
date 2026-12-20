@@ -1,6 +1,8 @@
 import * as T from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Frame } from '../engine/types.ts'
+import { BroadcastOrb, CLOSE_SHOT, DESK_SHOT } from './BroadcastOrb.ts'
+import orbLighting from './orbLighting.json'
 import bundledScene from './lavender.json'
 
 /** The custom baked Lavender Hour format (`lavender-v1` scene runtime). */
@@ -27,6 +29,16 @@ export function isLavenderData(x: unknown): x is LavenderData {
   const o = x as Partial<LavenderData>
   return typeof o.data === 'string' && !!o.textures && typeof o.textures === 'object' && Array.isArray(o.groups) &&
     o.groups.every((g) => g && typeof g.prop === 'string' && typeof g.fx === 'string' && Number.isInteger(g.count) && Number.isInteger(g.length))
+}
+
+const retired = new Set(['Monitor', 'Keyboard', 'Condenser', 'Workstation'])
+
+async function inflate(data: string) {
+  const raw = atob(data)
+  const compressed = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) compressed[i] = raw.charCodeAt(i)
+  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).arrayBuffer()
 }
 
 const repeats: Record<string, [number,number]> = {
@@ -61,6 +73,8 @@ function material(fx:string, map?: T.Texture) {
 export class Lavender {
   readonly root = new T.Group()
   key = ''
+  private readonly orb = new BroadcastOrb()
+  private shot = DESK_SHOT
   private props = new Map<string,T.Group>()
   private maps = new Map<string,T.Texture>()
   private prop(name:string){
@@ -76,6 +90,7 @@ export class Lavender {
   static async create(source: RoomSource = BUNDLED_ROOM){
     const scene = await source.load()
     const room = new Lavender()
+    room.root.add(room.orb.root)
     room.key = source.key
     room.root.name='Lavender Hour'
     try{ await room.read(scene) }
@@ -84,7 +99,9 @@ export class Lavender {
   }
   private async read(scene: LavenderData){
     const loader = new T.TextureLoader()
+    const used = new Set(scene.groups.filter(g => !retired.has(g.prop)).map(g => g.map))
     const decoding = Object.entries(scene.textures).map(async ([id,src])=>{
+      if (!used.has(id)) return
       const map = await loader.loadAsync('data:image/webp;base64,'+src)
       map.colorSpace = T.SRGBColorSpace
       map.wrapS=T.RepeatWrapping
@@ -93,14 +110,29 @@ export class Lavender {
       map.repeat.set(...(repeats[id] ?? [1,1] as const))
       this.maps.set(id,map)
     })
-    const raw=atob(scene.data)
-    const compressed=new Uint8Array(raw.length)
-    for(let i=0;i<raw.length;i++)compressed[i]=raw.charCodeAt(i)
-    const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))
-    const [buf]=await Promise.all([new Response(stream).arrayBuffer(),...decoding])
+    // Only v1's exact packed mesh order can use these baked colour deltas.
+    // Both the registry and portable build ship this same immutable scene.
+    const [buf, lighting] = await Promise.all([
+      inflate(scene.data),
+      scene.data === bundledScene.data ? inflate(orbLighting.data) : null,
+      ...decoding,
+    ])
+    if (lighting) {
+      const delta = new Uint8Array(lighting)
+      let cursor = 0
+      for (const [offset, count] of orbLighting.ranges as [number, number][]) {
+        const colors = new Uint8Array(buf, offset, count)
+        // Differences are packed modulo 256, matching Uint8Array addition.
+        for (let i = 0; i < count; i++) colors[i] = colors[i]! + delta[cursor++]!
+      }
+    }
     let pos=0
     function take(bytes:number){pos+=bytes;return buf.slice(pos-bytes,pos)}
     for(const {prop,map,fx,count:n,length} of scene.groups){
+      if (retired.has(prop)) {
+        pos += 16 * n + 4 * length
+        continue
+      }
       const g=new T.BufferGeometry()
       const points=new Int16Array(take(n*6))
       g.setAttribute('position',new T.BufferAttribute(Float32Array.from(points,x=>x/(fx==='sky'?500:8000)),3))
@@ -141,12 +173,11 @@ export class Lavender {
     this.prop('Sky').scale.y=.883
     this.prop('Sky').rotation.y=-.039
     contact(0,.002,.075,1.19,.96,.45)
-    contact(-.495,.0019,.61,.425,.693,.48)
     contact(.147,.695,.299,.166,.16,.51)
     contact(0,.002,.31,.64,.42,.39)
     for(const i of [-1,1]){
       contact(i*.068,.002,.381,.139,.332,.73)
-      contact(i*.060,.695,.31,.165,.162,.56)
+      contact(i*.026,.695,.296,.169,.134,.64)
     }
   }
   frame(c:T.PerspectiveCamera,k:OrbitControls,mode:Frame){
@@ -158,22 +189,23 @@ export class Lavender {
     k.enableDamping=damping
     k.minDistance=wide?.53:.22
     k.maxDistance=10
+    this.shot = face ? CLOSE_SHOT : DESK_SHOT
     if(wide){
       k.target.set(.092,.834,-.462)
       c.position.set(2.52,1.714,3.406)
       c.fov=35.8
       c.position.sub(k.target).multiplyScalar(Math.max(1,1.39/c.aspect)).add(k.target)
     }else{
-      k.target.set(0,face?1.087:.926,.095)
-      c.position.set(0,face?1.095:1.061,face?.589:1.021)
-      c.fov=face?40:48.1
+      k.target.copy(this.shot.target)
+      c.position.copy(this.shot.eye)
+      c.fov=this.shot.fov
     }
     c.updateProjectionMatrix()
     c.lookAt(k.target)
     k.update()
-    this.update(c)
+    this.update(c, k.enabled, 0)
   }
-  update(c:T.PerspectiveCamera){
+  update(c:T.PerspectiveCamera, observer:boolean, dt:number){
     const {x,y,z}=c.position
     const show=(names:string[],visible:boolean)=>{for(const name of names)this.props.get(name)!.visible=visible}
     show(['Ceiling'],y<2.71)
@@ -184,7 +216,7 @@ export class Lavender {
     show(['Window garden'],x> -1.772 && z> -2.565)
     show(['Bookcase','Luna'],z> -2.58 || x>1.42 || x<.22)
     show(['Shell chair'],z>-.34 || Math.abs(x)>.29 || y>1.04)
-    show(['Monitor'],z<.60 || Math.abs(x+.078)>.49 || y>1.48)
+    this.orb.update(c, this.shot, observer, dt)
     show(['Sky'],z> -2.565 && x> -1.772 && y<2.71)
   }
   dispose(){
