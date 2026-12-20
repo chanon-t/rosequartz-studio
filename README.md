@@ -1,8 +1,21 @@
-# RoseQuartz Character Playground
+# RoseQuartz Studio
 
-A React + TypeScript + Three.js port of the RoseQuartz Character Playground, **v1.1B Smile**.
-It renders the same character, look, expressions, controls and saved-preset behaviour as the
-approved standalone HTML. It runs fully locally: no CDN, no remote services, local fonts.
+An AI character livestream studio built with React, TypeScript and Three.js, featuring Airina
+(the RoseQuartz **v1.1B Smile** models). It began as a port of the RoseQuartz Character
+Playground and keeps that page intact as a technical workspace. It runs fully locally: no CDN,
+no remote services and local fonts.
+
+| Page | Purpose |
+| --- | --- |
+| **Characters** (`#/characters`) | Choose the character, preview her and browse outfits |
+| **Scenes** (`#/scenes`) | Lavender Hour room or the plain stage, camera presets, output frame, avatar lighting |
+| **Playground** (`#/playground`) | The approved labs: expressions, morphs, gaze, motion, animation, lip sync, behavior, presets |
+| **Live Simulation** (`#/live`, default) | Session setup, then rehearse a livestream with mock viewers |
+| **Live Studio** (`#/studio`) | Reserved for real broadcasting. Not available yet |
+| **Settings** (`#/settings`) | Renderer information and local data |
+
+All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
+switching pages never reloads Airina. See [docs/architecture.md](docs/architecture.md).
 
 - Vite 8, React 19 (Strict Mode), TypeScript (strict)
 - three **0.187.0** (r187) and @pixiv/three-vrm **3.6.1**, the same versions as the reference, deduped to one Three.js instance
@@ -26,7 +39,7 @@ npm run dev            # http://localhost:5173
 | `npm test` | Vitest unit and behaviour tests |
 | `npm run build` | Typecheck, then production build into `dist/` |
 | `npm run preview` | Serves `dist/` locally (http://localhost:4173) |
-| `npm run test:e2e` | Browser checks in local Google Chrome against `vite preview` and the dev server (needs `npm run build` first; add `-- --offline` to also test the in-app offline export) |
+| `npm run test:e2e` | Playground browser checks (`#/playground`) in local Google Chrome against `vite preview` and the dev server (needs `npm run build` first; add `-- --offline` to also test the in-app offline export) |
 | `npm run build:offline` | Builds the portable single-file HTML in `dist-offline/` |
 | `npm run check` | typecheck + test + build |
 
@@ -73,6 +86,25 @@ In a production build (`npm run preview`), **Help → Download offline HTML** pr
 file inside the browser tab. The button is hidden in `npm run dev`, because the dev server
 serves unbundled modules. The original HTML is only a reference and is never reused for the
 export.
+
+## Live Simulation (Phase 5.1)
+
+1. Open **Live Simulation**. The side panel shows the session setup: character, outfit, scene,
+   pose, camera and output (9:16 or 16:9). The preview beside it shows the output as it will look.
+2. Optional: **Edit library** to adjust the Thai mock responses. To pair a local recording with
+   a fixed line, use the upload icon. The recording must say exactly that line, because the
+   subtitle shows it.
+3. **Start simulation**. Send events with the quick actions, or open **Custom event** to set the
+   viewer name, comment (and optionally a specific reply), like count, gift and quantity. You can
+   also start the **Auto audience** at Calm, Lively or Rush pace. **Stop** halts it immediately.
+4. Watch the feed status of each event (Queued, Responding, Done, Ignored or Dropped) and the
+   response line under the preview. Open **Inspector** for the queue, counters, avatar state and
+   recent decisions. Switch cameras while the simulation runs. **End simulation** returns to setup.
+
+Responses are rule-based (no LLM, TTS or platform calls). Speech never gets interrupted, gifts
+wait their turn and are thanked first, joins and gift combos merge, likes are counted quietly,
+and Airina returns to Living Idle when nothing is happening. The rules and interfaces are in
+[docs/architecture.md](docs/architecture.md).
 
 ## Motion Lab: Living Idle (Phase 3.1)
 
@@ -198,6 +230,14 @@ src/data/        characters (approved outfits), expression catalogue, preset sto
   animations/        library registry (auto-discovers clips/ and src/assets/animations/),
                      clips/ (code-authored animations), imported.ts (IndexedDB VRMA store, prefs)
 src/assets/animations/  permanent project VRMA files (+ optional JSON sidecars)
+src/runtime/     AvatarRuntime (the shared Viewer, outfit reuse, staging) + React provider/slot
+src/live/        framework-independent live pipeline: events, mock sources, decisions,
+                 speech library, performer, LiveSessionController
+src/studio/      SessionConfig, character and scene catalogue, persisted studio store
+src/app/         studio shell (navigation) and hash router
+src/pages/       Characters, Scenes, Playground, Live Simulation (+ live/ components),
+                 Live Studio, Settings
+src/data/live/   mock audience (names, comments, gifts) and sample Thai speech
 src/playground/  React UI: Playground (state + commands), Stage (viewport, wardrobe, scene, dock),
                  panels (Presets, Morphs, Gaze, Saved), MotionPanel (Motion Lab),
                  AnimationPanel (Animation Lab), LipSyncPanel (Lip Sync), labState
@@ -211,8 +251,9 @@ public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
   intensity, gaze, opening, tracking and transition. Commands send targets to the viewer with
   `viewer.target(weights, gaze, ms)`. Per-frame values (interpolation, blinking, tracking) stay
   inside the viewer and never go through React state.
-- **One viewer, one canvas pair, one loop.** The `Viewer` creates its own background and 3D
-  canvases inside a host element. `dispose()` cancels the animation frame, disconnects the
+- **One viewer, one canvas pair, one loop.** The studio creates one `Viewer` through
+  `AvatarRuntime`, and pages borrow its canvases through `RuntimeSlot`. The `Viewer` creates its
+  own background and 3D canvases inside a host element. `dispose()` cancels the animation frame, disconnects the
   ResizeObserver, removes listeners, disposes OrbitControls, the VRM and the renderer, and
   removes the canvases. That makes Strict Mode double mounts, hot reload and remounts safe.
   Model loads carry a token, so a superseded or post-dispose load is discarded
@@ -235,7 +276,7 @@ public/licenses/ three.js, three-vrm and DM Sans (OFL) license texts
   mouth to the expression for that frame only. Audio objects live outside React, and the
   panel polls meters at about 12 Hz. See [docs/lip-sync.md](docs/lip-sync.md).
 
-Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer diagnostics), and
+Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer and runtime diagnostics), and
 `?renderer=cpu` forces the CPU fallback.
 
 ## License notices

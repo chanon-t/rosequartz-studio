@@ -105,6 +105,16 @@ export class AudioPlayer implements AmplitudeSource {
     return this.ctx
   }
 
+  /**
+   * Create and resume the audio graph from a user gesture (e.g. "Start simulation"), so
+   * later playback started by timers is not blocked by autoplay rules.
+   */
+  prime(): void {
+    if (this.disposed) return
+    const ctx = this.ensureGraph()
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+  }
+
   async play(): Promise<void> {
     if (!this.url || this.disposed) return
     const token = ++this.playToken

@@ -5,11 +5,15 @@ import { OUTFITS, type OutfitId } from '../data/characters.ts'
 import { BACKGROUNDS } from '../engine/background.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings } from '../engine/types.ts'
 import { Viewer } from '../engine/Viewer.ts'
+import { RuntimeSlot } from '../runtime/RuntimeContext.tsx'
 import { Icon } from './Icon.tsx'
 import type { Overlay } from './Playground.tsx'
 import { Range } from './Range.tsx'
 
-/** Creates the Viewer on mount and disposes it on unmount (Strict Mode and HMR safe). */
+/**
+ * Creates a standalone Viewer on mount and disposes it on unmount (Strict Mode and HMR safe).
+ * The studio pages share one viewer through RuntimeSlot; this host remains for isolated use and tests.
+ */
 export function ViewerHost({ forceCpu, onViewer, onStartError }: { forceCpu: boolean; onViewer(v: Viewer | null): void; onStartError(msg: string): void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -37,9 +41,6 @@ export interface StageProps {
   toggleRoom():void
   portrait:boolean
   togglePortrait():void
-  forceCpu: boolean
-  onViewer(v: Viewer | null): void
-  onStartError(msg: string): void
   startError: string
   viewer: Viewer | null
   busy: boolean
@@ -67,7 +68,7 @@ export function Stage(p: StageProps) {
   const overlayDetail = p.startError || p.overlay.detail
   return (
     <section id="stage" aria-label="3D viewport" className={(p.expanded ? 'expanded ' : '') + (p.room ? 'lavender ' : '') + (p.portrait ? 'portrait' : '')}>
-      <ViewerHost forceCpu={p.forceCpu} onViewer={p.onViewer} onStartError={p.onStartError} />
+      <RuntimeSlot />
       <div className="dressTop">
         <button className="floating" id="outfit" aria-expanded={p.popover === 'wardrobe'} title="Choose outfit" disabled={p.busy} onClick={() => toggle('wardrobe')}>
           <Icon name="shirt" />

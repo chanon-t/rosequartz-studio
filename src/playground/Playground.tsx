@@ -1,8 +1,8 @@
-// RoseQuartz Character Playground: React owns UI state and user commands;
-// the framework-independent Viewer owns rendering and per-frame animation.
+// Playground: the technical workspace (expressions, gaze, motion, animation, lip sync,
+// behavior, presets). React owns UI state and user commands; the shared AvatarRuntime's
+// framework-independent Viewer owns rendering and per-frame animation.
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
-import gem from '../assets/gem.svg?inline'
-import { CHARACTER, DEFAULT_OUTFIT, outfitById, outfitPath, type OutfitId } from '../data/characters.ts'
+import { CHARACTER, DEFAULT_OUTFIT, outfitById, type OutfitId } from '../data/characters.ts'
 import {
   exportJson,
   loadPresets,
@@ -15,10 +15,13 @@ import {
   writePresets,
   type SavedPreset,
 } from '../data/presetStore.ts'
-import { bundledSource, fileSource } from '../engine/assets.ts'
+import { fileSource } from '../engine/assets.ts'
 import { keyFor, scaled, type ExpressionName, type Gaze, type Weights } from '../engine/expressions.ts'
 import { DEFAULT_LIGHT, type Frame, type LightSettings, type LoadedModel, type ModelSource } from '../engine/types.ts'
-import { StaleLoadError, Viewer } from '../engine/Viewer.ts'
+import { StaleLoadError } from '../engine/Viewer.ts'
+import { outfitSource } from '../runtime/AvatarRuntime.ts'
+import { useRuntime, useRuntimeError } from '../runtime/RuntimeContext.tsx'
+import { studio } from '../studio/store.ts'
 import { cloneIdle, exportIdleJson, IDLE_PROFILES, loadIdle, parseIdleJson, saveIdle, type IdleProfileId } from '../data/motions/idle.ts'
 import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
@@ -62,17 +65,12 @@ export function isValidKey(k: string, info: LoadedModel | null): boolean {
   return k.startsWith('@') ? info.expressions.includes(k.slice(1)) : info.names.includes(k)
 }
 
-function outfitSource(id: string): ModelSource {
-  const o = outfitById(id) ?? outfitById(DEFAULT_OUTFIT)!
-  return bundledSource(o.id, o.label, outfitPath(o))
-}
-
-const params = new URLSearchParams(globalThis.location?.search ?? '')
-
 export function Playground() {
-  const [viewer, setViewer] = useState<Viewer | null>(null)
-  const viewerRef = useRef<Viewer | null>(null)
-  const [startError, setStartError] = useState('')
+  // One shared Viewer for the whole studio; the Playground borrows it while mounted.
+  const runtime = useRuntime()
+  const viewer = runtime?.viewer ?? null
+  const viewerRef = useRef(viewer)
+  const startError = useRuntimeError()
 
   const [lab, setLab] = useState<LabState>(initialLab)
   const labRef = useRef<LabState>(initialLab)
@@ -172,14 +170,14 @@ export function Playground() {
   const load = useCallback(
     async (source: ModelSource, file?: File): Promise<void> => {
       const v = viewerRef.current
-      if (!v || busyRef.current) return
+      if (!v || !runtime || busyRef.current) return
       const token = ++loadSeq.current
       setBusy(true)
       setOverlay({ visible: true, title: 'Loading ' + source.label + '…', detail: '', retry: null })
       try {
         const cur = modelRef.current
         const keep = !!cur.key && cur.key !== 'local' && source.rose
-        const loaded = await v.load(source)
+        const loaded = await runtime.load(source)
         if (token !== loadSeq.current) return
         if (file) {
           localFileRef.current = file
@@ -219,17 +217,21 @@ export function Playground() {
         if (token === loadSeq.current) setBusy(false)
       }
     },
-    [notify, pushLab, showTab],
+    [notify, pushLab, showTab, runtime],
   )
 
   // Latest values for document-level listeners.
   const latest = useRef({ lab, cardSet, panel, expanded, light, frame, auto })
   latest.current = { lab, cardSet, panel, expanded, light, frame, auto }
 
-  // A (re)created viewer gets the current scene settings and the current model.
+  // On mount the shared viewer is reset to a neutral baseline, then gets this page's
+  // scene settings and model (already-loaded outfits are reused, not re-parsed).
   useEffect(() => {
     viewerRef.current = viewer
     if (!viewer) return
+    runtime?.reset()
+    viewer.setSeated(false)
+    void viewer.setRoom(false)
     loadSeq.current++
     busyRef.current = false
     const L = latest.current
@@ -240,9 +242,8 @@ export function Playground() {
     const cur = modelRef.current
     const file = localFileRef.current
     if (cur.key === 'local' && file) void load(fileSource(file), file)
-    else void load(outfitSource(cur.key && cur.key !== 'local' ? cur.key : DEFAULT_OUTFIT))
-    if (params.has('debug')) Object.assign(window, { __rosequartz: { viewer, Viewer } })
-  }, [viewer, load])
+    else void load(outfitSource(cur.key && cur.key !== 'local' ? cur.key : studio.get().session.outfitId))
+  }, [viewer, load, runtime])
 
   // ----- Living Idle → viewer (config objects are replaced, never mutated) -----
   useEffect(() => {
@@ -656,20 +657,15 @@ export function Playground() {
     behavior.run(request)
   }
 
-  const onViewer = useCallback((v: Viewer | null) => setViewer(v), [])
-  const onStartError = useCallback((msg: string) => setStartError(msg), [])
-
   const outfitLabel = model.key === 'local' ? model.title : (outfitById(model.key)?.label ?? outfitById(DEFAULT_OUTFIT)!.label)
 
   return (
     <>
-      <header>
-        <div className="brand">
-          <img src={gem} alt="" />
-          RoseQuartz
+      <div className="pg-head">
+        <div className="pageTitle">
+          <h1>Playground</h1>
+          <span>Technical workspace · expressions, motion, animation, lip sync and behavior</span>
         </div>
-        <span className="divider"></span>
-        <span className="subbrand">Character Playground</span>
         <div className="tools">
           <button className="iconBtn" title="Controls & shortcuts" id="help" onClick={showHelp}>
             <Icon name="help" />
@@ -695,8 +691,8 @@ export function Playground() {
             if (f) void load(fileSource(f), f)
           }}
         />
-      </header>
-      <main>
+      </div>
+      <div className="pg-main">
         <Stage
           room={inRoom}
           canRoom={rose && !!viewer && !viewer.cpu}
@@ -706,9 +702,6 @@ export function Playground() {
           }}
           portrait={portrait}
           togglePortrait={()=>{if(!portrait)chooseFrame('bust');setPortrait(!portrait)}}
-          forceCpu={params.get('renderer') === 'cpu'}
-          onViewer={onViewer}
-          onStartError={onStartError}
           startError={startError}
           busy={busy}
           outfitLabel={outfitLabel}
@@ -733,7 +726,7 @@ export function Playground() {
             if (model.key !== 'local' && localFile) void load(fileSource(localFile), localFile)
           }}
         />
-        <aside inert={busy}>
+        <div className="pg-side" inert={busy}>
           <div className="title">
             <h1>
               <i>
@@ -746,14 +739,14 @@ export function Playground() {
               Reset
             </button>
           </div>
-          <nav id="tabs">
+          <div className="pg-tabs" id="tabs" role="toolbar" aria-label="Workspace">
             {(['presets', 'morphs', 'gaze', 'motion', 'animation', 'lipsync', 'behavior', 'saved'] as const).map((p) => (
               <button key={p} data-panel={p} className={panel === p ? 'on' : ''} aria-pressed={panel === p} onClick={(e) => { showTab(p); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}>
                 {p === 'saved' ? <Icon name="bookmark" /> : null}
                 {p === 'lipsync' ? 'Lip Sync' : p[0]!.toUpperCase() + p.slice(1)}
               </button>
             ))}
-          </nav>
+          </div>
           <div id="scroll" ref={scrollRef}>
             <PresetsPanel
               hidden={panel !== 'presets'}
@@ -872,7 +865,7 @@ export function Playground() {
               jsonInput={<input type="file" accept=".json" hidden id="jsonInput" ref={jsonInput} onChange={importPresets} />}
             />
           </div>
-          <footer>
+          <div className="pg-foot">
             <button
               className={'btn white' + (comparing ? ' held' : '')}
               id="compare"
@@ -891,9 +884,9 @@ export function Playground() {
               <Icon name="bookmarkAdd" />
               Save preset
             </button>
-          </footer>
-        </aside>
-      </main>
+          </div>
+        </div>
+      </div>
       <Modal spec={dialog} onClose={() => setDialog(null)} />
       <div id="toast" role="status" hidden={!toast}>
         {toast}

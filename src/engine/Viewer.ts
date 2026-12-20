@@ -460,7 +460,8 @@ export class Viewer {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.tick)
     this.controls.update()
-    if (!this.vrm || document.hidden) {
+    // Hidden tab, or the shared canvas is parked between pages: skip work, resume without a jump.
+    if (!this.vrm || document.hidden || !this.canvas.isConnected) {
       this.lastNow = 0 // resume without a time jump
       return
     }

@@ -2,7 +2,7 @@
   "name": "rosequartz-playground",
   "private": true,
   "version": "1.1.0",
-  "description": "RoseQuartz Character Playground (v1.1B Smile) for local development",
+  "description": "RoseQuartz Studio: AI character livestream studio (Airina, RoseQuartz v1.1B Smile) for local development",
   "type": "module",
   "engines": {
     "node": ">=22.18"

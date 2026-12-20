@@ -1,4 +1,4 @@
-// Browser end-to-end checks in local Google Chrome (no browser download, no remote services).
+// Browser end-to-end checks of the Playground page (#/playground) in local Google Chrome (no browser download, no remote services).
 // Runs against the production build via `vite preview` and against the dev server
 // (React Strict Mode). Usage: npm run build && npm run test:e2e
 // Options: --chrome <path> (or CHROME_PATH), --skip-dev, --offline (also test in-app offline export).
@@ -93,11 +93,11 @@ async function open(browser: Browser, url: string, requests: string[] = []) {
 async function productionChecks(browser: Browser, base: string) {
   console.log('Production build (vite preview): ' + base)
   const requests: string[] = []
-  const { page, errors } = await open(browser, base + '?debug=1', requests)
+  const { page, errors } = await open(browser, base + '?debug=1#/playground', requests)
   let s = await state(page)
   ok(!s.cpu, 'WebGL 2 renderer active')
   ok(s.canvases === 2 && s.live === 1 && s.loops === 1, `one viewer, one 3D canvas, one render loop (canvases=${s.canvases} live=${s.live} loops=${s.loops})`)
-  ok(s.label === 'Sweet Poison' && s.frame === 'face' && s.selected === 'neutral', 'starts in Sweet Poison, Face camera, Neutral')
+  ok(s.label === 'Sweet Poison' && s.frame === 'bust' && s.selected === 'neutral', 'starts in Sweet Poison, Lavender Hour desk camera, Neutral')
   const vrms = () => requests.filter((u) => u.endsWith('.vrm')).map((u) => decodeURIComponent(u.split('/').pop()!))
   ok(vrms().length === 1 && vrms()[0] === 'RoseQuartz-SweetPoison-v1.1B-Smile.vrm', 'only the selected model is fetched at start')
   ok((await page.$$('#cards .card')).length === 6, 'six expression cards')
@@ -113,10 +113,10 @@ async function productionChecks(browser: Browser, base: string) {
     s.value = 'vrm'
     s.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await click(page, 'nav [data-panel=morphs]')
+  await click(page, '#tabs [data-panel=morphs]')
   await sleep(200)
   ok((await page.$eval('#num', (e) => e.textContent)) === '57 / 57', 'Morphs panel lists 57 morph targets')
-  await click(page, 'nav [data-panel=presets]')
+  await click(page, '#tabs [data-panel=presets]')
 
   // Happy opening.
   await click(page, '#cards [data-key=happy]')
@@ -163,7 +163,7 @@ async function productionChecks(browser: Browser, base: string) {
   ok(stored.length === 1 && stored[0].name === 'E2E Relaxed' && near(stored[0].weights.Fcl_ALL_Fun, 1) && near(stored[0].intensity, 0.8), 'preset saved to rosequartz.lab.v1.rose')
   await page.reload()
   await ready(page)
-  await click(page, 'nav [data-panel=saved]')
+  await click(page, '#tabs [data-panel=saved]')
   await sleep(300)
   ok((await page.$$eval('#collection .item', (e) => e.length)) === 1, 'saved preset survives reload')
   const dl = mkdtempSync(join(tmpdir(), 'rq-e2e-'))
@@ -200,7 +200,7 @@ async function productionChecks(browser: Browser, base: string) {
   await page.close()
 
   // CPU fallback.
-  const cpu = await open(browser, base + '?debug=1&renderer=cpu')
+  const cpu = await open(browser, base + '?debug=1&renderer=cpu#/playground')
   s = await state(cpu.page)
   ok(s.cpu && s.canvases === 2 && s.label === 'Sweet Poison', 'CPU fallback renders without WebGL 2')
   await cpu.page.close()
@@ -208,7 +208,7 @@ async function productionChecks(browser: Browser, base: string) {
   // Narrow layout: controls within the viewport.
   const narrow = await browser.newPage()
   await narrow.setViewport({ width: 390, height: 844 })
-  await narrow.goto(base)
+  await narrow.goto(base + '#/playground')
   await ready(narrow)
   const clipped = await narrow.evaluate(() =>
     ['#outfit', '#light', '#full', '.dock', '#compare', '#save', '#open', '#shot'].filter((sel) => {
@@ -222,7 +222,7 @@ async function productionChecks(browser: Browser, base: string) {
 
 async function devChecks(browser: Browser, base: string) {
   console.log('Dev server (React Strict Mode): ' + base)
-  const { page, errors } = await open(browser, base + '?debug=1')
+  const { page, errors } = await open(browser, base + '?debug=1#/playground')
   let s = await state(page)
   ok(s.canvases === 2 && s.live === 1 && s.loops === 1, `Strict Mode double mount leaves one viewer/loop (canvases=${s.canvases} live=${s.live} loops=${s.loops})`)
   await click(page, '#cards [data-key=relaxed]')

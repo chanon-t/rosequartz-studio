@@ -1,0 +1,120 @@
+// RoseQuartz Studio shell: navigation + one page at a time. The avatar runtime is shared
+// by every page (see RuntimeProvider), so switching pages never reloads Airina.
+import { useEffect, useState, type ReactNode } from 'react'
+import { Icon, type IconName } from '../playground/Icon.tsx'
+import { RuntimeProvider } from '../runtime/RuntimeContext.tsx'
+import { studio, useStudio } from '../studio/store.ts'
+import { CharactersPage } from '../pages/CharactersPage.tsx'
+import { ScenesPage } from '../pages/ScenesPage.tsx'
+import { PlaygroundPage } from '../pages/PlaygroundPage.tsx'
+import { LiveSimulationPage } from '../pages/LiveSimulationPage.tsx'
+import { LiveStudioPage } from '../pages/LiveStudioPage.tsx'
+import { SettingsPage } from '../pages/SettingsPage.tsx'
+import { navigate, ROUTES, useRoute, type Route } from './router.ts'
+
+interface NavItem {
+  id: Route
+  label: string
+  hint: string
+  icon: IconName
+  later?: boolean
+}
+
+const GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Studio',
+    items: [
+      { id: 'characters', label: 'Characters', hint: 'Characters and outfits', icon: 'user' },
+      { id: 'scenes', label: 'Scenes', hint: 'Rooms, cameras and light', icon: 'sofa' },
+      { id: 'playground', label: 'Playground', hint: 'Technical workspace', icon: 'flask' },
+    ],
+  },
+  {
+    label: 'Broadcast',
+    items: [
+      { id: 'live', label: 'Live Simulation', hint: 'Rehearse with mock viewers', icon: 'monitor' },
+      { id: 'studio', label: 'Live Studio', hint: 'Real broadcast · not yet available', icon: 'broadcast', later: true },
+    ],
+  },
+]
+
+function Page({ route }: { route: Route }): ReactNode {
+  switch (route) {
+    case 'characters':
+      return <CharactersPage />
+    case 'scenes':
+      return <ScenesPage />
+    case 'playground':
+      return <PlaygroundPage />
+    case 'live':
+      return <LiveSimulationPage />
+    case 'studio':
+      return <LiveStudioPage />
+    case 'settings':
+      return <SettingsPage />
+  }
+}
+
+export function App() {
+  const route = useRoute()
+  const { navCollapsed } = useStudio()
+  const [narrow, setNarrow] = useState(() => globalThis.innerWidth < 1180)
+  useEffect(() => {
+    const on = () => setNarrow(window.innerWidth < 1180)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  const collapsed = navCollapsed || narrow
+  const item = (n: NavItem) => (
+    <button
+      key={n.id}
+      className={'navItem' + (route === n.id ? ' on' : '') + (n.later ? ' later' : '')}
+      aria-current={route === n.id ? 'page' : undefined}
+      title={collapsed ? n.label + ' · ' + n.hint : n.hint}
+      onClick={() => navigate(n.id)}
+    >
+      <Icon name={n.icon} />
+      <span className="navText">
+        <b>{n.label}</b>
+        <small>{n.hint}</small>
+      </span>
+    </button>
+  )
+  return (
+    <RuntimeProvider>
+      <div className={'studioApp' + (collapsed ? ' collapsed' : '')}>
+        <nav className="sideNav" aria-label="Studio">
+          <div className="sideBrand">
+            <span className="mark">
+              <Icon name="spark" />
+            </span>
+            <span className="navText">
+              <b>RoseQuartz Studio</b>
+              <small>AI character livestream</small>
+            </span>
+          </div>
+          {GROUPS.map((g) => (
+            <div className="navGroup" key={g.label}>
+              <div className="navLabel">{g.label}</div>
+              {g.items.map(item)}
+            </div>
+          ))}
+          <div className="navEnd">
+            {item({ id: 'settings', label: 'Settings', hint: 'Renderer and local data', icon: 'settings' })}
+            {!narrow && (
+              <button className="navItem collapse" title={collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={() => studio.update({ navCollapsed: !navCollapsed })}>
+                <Icon name="sidebar" />
+                <span className="navText">
+                  <b>Collapse</b>
+                </span>
+              </button>
+            )}
+          </div>
+        </nav>
+        <main className="studioPage" data-route={route} key={route}>
+          <Page route={ROUTES.includes(route) ? route : 'live'} />
+        </main>
+      </div>
+    </RuntimeProvider>
+  )
+}

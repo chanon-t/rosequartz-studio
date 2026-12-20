@@ -1,10 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
-import { Playground } from './playground/Playground.tsx'
+import './studio.css'
+import { App } from './app/App.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Playground />
+    <App />
   </StrictMode>,
 )
