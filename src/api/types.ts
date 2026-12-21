@@ -206,6 +206,7 @@ export interface Decision {
   priority: number
   reason: string
   safe: boolean
+  metrics?: unknown
 }
 
 export type EventType = 'join' | 'comment' | 'like' | 'gift' | 'follow'
@@ -233,6 +234,8 @@ export type LiveEvent = AudienceEvent<EventSource> & {
   _id: string
   sessionId: string
   receivedAt: string
+  occurredAt?: string
+  updatedAt?: string
   priority: number
   status: EventStatus
   decision?: Decision

@@ -10,6 +10,7 @@ import { PlaygroundPage } from '../pages/PlaygroundPage.tsx'
 import { LiveSimulationPage } from '../pages/LiveSimulationPage.tsx'
 import { LiveStudioPage } from '../pages/LiveStudioPage.tsx'
 import { BroadcastOutputPage } from '../pages/BroadcastOutputPage.tsx'
+import { LiveHistoryPage } from '../pages/LiveHistoryPage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { navigate, ROUTES, useRoute, type Route } from './router.ts'
 import { AuthGate } from './AuthGate.tsx'
@@ -37,6 +38,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { id: 'live', label: 'Live Simulation', hint: 'Rehearse with mock viewers', icon: 'monitor' },
       { id: 'studio', label: 'Live Studio', hint: 'Real TikTok LIVE', icon: 'broadcast' },
+      { id: 'history', label: 'LIVE History', hint: 'Review sessions and replies', icon: 'clock' },
     ],
   },
 ]
@@ -53,6 +55,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <LiveSimulationPage />
     case 'studio':
       return <LiveStudioPage />
+    case 'history':
+      return <LiveHistoryPage />
     case 'settings':
       return <SettingsPage />
     case 'output':

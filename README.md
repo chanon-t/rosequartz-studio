@@ -14,6 +14,7 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Playground** (`#/playground`) | The approved labs: expressions, morphs, gaze, motion, animation, lip sync, behavior, presets |
 | **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
 | **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
+| **LIVE History** (`#/history`) | Review stored sessions, events, decisions, response latency, audio and export |
 | **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera, subtitles and speech |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
@@ -174,6 +175,23 @@ only as an `Authorization` header to `/v1/broadcast/sessions/<id>/…`. It can r
 session's rendering data, assets and audio, and acknowledge playback; it expires after 12 hours,
 on **Revoke**/**Regenerate**, or when the session ends. Treat the URL like a password while it is
 active: anyone with it can watch the output.
+
+## LIVE History
+
+Open **Broadcast → LIVE History** after a session ends. Select a TikTok LIVE or Simulation
+session, review captured events and comment coverage, linked speech and reactions, timing
+samples, errors, and the searchable timeline. Pre-LIVE test speech has its own filter and
+is excluded from the live summary. History reads the existing authenticated GET endpoints and
+pages by record ID; the latest 200 sessions per mode and up to 20,000 records per stream
+are supported, with explicit partial-history warnings. Refresh snapshots active sessions.
+Counts describe captured interactions, not official TikTok audience or earnings analytics.
+Historical connector disconnect/reset events were not persisted, so the page cannot replay them.
+
+Recorded response audio can be replayed locally (when still retained in storage) without
+synthesizing speech or sending acknowledgements. **Export JSON** contains the review summary
+and records with viewer identities replaced by local aliases; comment and reply text may
+still contain personal details. Review it before sharing. No prompts, broadcast tokens or
+audio URLs are included.
 
 ## Motion Lab: Living Idle (Phase 3.1)
 

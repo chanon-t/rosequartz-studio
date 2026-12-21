@@ -166,12 +166,12 @@ export const api = {
 
   // Sessions
   createSession: (input: SessionInput) => json<Session>('/v1/sessions', body('POST', input)),
-  sessions: (p: { limit?: number; mode?: SessionMode; engine?: SessionEngine } = {}) => json<Session[]>('/v1/sessions' + query(p)),
-  session: (id: string) => json<Session>(sessionPath(id)),
+  sessions: (p: { limit?: number; mode?: SessionMode; engine?: SessionEngine } = {}, signal?: AbortSignal) => json<Session[]>('/v1/sessions' + query(p), { signal, cache: 'no-store' }),
+  session: (id: string, signal?: AbortSignal) => json<Session>(sessionPath(id), { signal, cache: 'no-store' }),
   endSession: (id: string) => json<Session>(sessionPath(id) + '/end', { method: 'POST' }),
   sendEvent: (id: string, e: EventInput) => json<LiveEvent>(sessionPath(id) + '/events', body('POST', e)),
-  events: (id: string, limit = 50) => json<LiveEvent[]>(sessionPath(id) + '/events' + query({ limit })),
-  responses: (id: string, limit = 20) => json<LiveResponse[]>(sessionPath(id) + '/responses' + query({ limit })),
+  events: (id: string, limit = 50, before?: string, signal?: AbortSignal) => json<LiveEvent[]>(sessionPath(id) + '/events' + query({ limit, before }), { signal, cache: 'no-store' }),
+  responses: (id: string, limit = 20, before?: string, signal?: AbortSignal) => json<LiveResponse[]>(sessionPath(id) + '/responses' + query({ limit, before }), { signal, cache: 'no-store' }),
   state: (id: string, signal?: AbortSignal) => json<SessionState>(sessionPath(id) + '/state', { signal }),
   streamUrl: (id: string) => apiUrl(sessionPath(id) + '/stream'),
   ack: (id: string, responseId: string, status: AckStatus, reason?: string) =>

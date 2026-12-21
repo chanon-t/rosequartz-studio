@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import type { LiveEvent, LiveResponse, Session } from '../src/api/types.ts'
+import {
+  collectHistory, historyExport, indexHistory, latencySummary, matchesHistory,
+  summarizeHistory, timeline, type HistoryData,
+} from '../src/live/history.ts'
+
+const ts = (second: number) => new Date(Date.UTC(2026, 11, 21, 8, 0, second)).toISOString()
+const session: Session = {
+  _id: 's1', characterId: 'airina', mode: 'live', engine: 'ai', eventSource: 'tiktok',
+  broadcastPhase: 'live', status: 'ended', startedAt: ts(0), liveStartedAt: ts(4), endedAt: ts(30),
+  configuration: { assetMode: 'registry', outfitId: 'model', sceneId: 'room', cameraPreset: 'medium', aspectRatio: '9:16', pose: 'sitting' },
+  characterSnapshot: {
+    name: 'Airina', avatarId: 'airina', model: 'test', routerModel: 'decision',
+    voice: { id: 'v1', name: 'Cookie', provider: 'paxa', model: 'tts', voiceId: 'private-voice', instruction: 'private instruction' },
+  },
+}
+const comment = (id: string, status: LiveEvent['status'], elapsed: number): LiveEvent => ({
+  _id: id, sessionId: 's1', externalEventId: 'external-' + id, source: 'tiktok', type: 'comment',
+  viewer: { id: 'private-viewer', name: 'Private Display Name' }, payload: { text: 'สวัสดีค่ะ' },
+  receivedAt: ts(elapsed), status, priority: 1,
+})
+const reply = (id: string, status: LiveResponse['status'], triggerEventIds: string[]): LiveResponse => ({
+  _id: id, sessionId: 's1', triggerEventIds, mode: 'speak', status, intent: 'talking', emotion: 'happy',
+  behavior: { intent: 'talking', emotion: 'happy', speak: true }, text: 'สวัสดีค่ะ',
+  audio: { mimeType: 'audio/wav', bytes: 200, url: '/private-audio', durationMs: 2000 },
+  createdAt: ts(8), readyAt: ts(10), playedAt: ts(12), completedAt: ts(14),
+  metrics: { queueMs: 3000, llm: { latencyMs: 700 }, tts: { latencyMs: 1000 } },
+})
+const a = comment('e1', 'handled', 5)
+const b = comment('e2', 'handled', 7)
+const c = { ...comment('e3', 'ignored', 9), decision: { mode: 'ignore' as const, reason: 'irrelevant', intent: 'idle' as const, emotion: 'neutral' as const, priority: 1, safe: true } }
+const r = reply('r1', 'completed', ['e1', 'e2'])
+const preview: LiveResponse = { ...reply('p1', 'completed', []), purpose: 'preview', createdAt: ts(1) }
+const data: HistoryData = {
+  session, fetchedAt: ts(31), events: { items: [c, b, a], complete: true },
+  responses: { items: [r, preview], complete: true },
+}
+
+describe('history cursor pagination', () => {
+  it('loads beyond the first 200, and probes an exact cap', async () => {
+    const records = Array.from({ length: 401 }, (_, i) => ({ _id: String(i) }))
+    const fetchPage = async (limit: number, before?: string) => records.slice(before === undefined ? 0 : Number(before) + 1, (before === undefined ? 0 : Number(before) + 1) + limit)
+    const signal = new AbortController().signal
+    expect(await collectHistory(fetchPage, signal)).toEqual({ items: records, complete: true })
+    expect(await collectHistory(fetchPage, signal, 400)).toEqual({ items: records.slice(0, 400), complete: false })
+    expect(await collectHistory(fetchPage, signal, 401)).toEqual({ items: records, complete: true })
+  })
+
+  it('rejects repeated cursors rather than silently double-counting', async () => {
+    await expect(collectHistory(async () => Array.from({ length: 200 }, (_, i) => ({ _id: String(i) })), new AbortController().signal)).rejects.toThrow('duplicate')
+  })
+})
+
+describe('recorded session review', () => {
+  it('counts batched comments, excludes test speech and does not treat missing values as zero', () => {
+    const s = summarizeHistory(data)
+    expect(s.comments).toBe(3)
+    expect(s.delivered).toBe(2)
+    expect(s.responses).toBe(1)
+    expect(s.previewTests).toBe(1)
+    expect(s.viewers).toBe(1)
+    expect(s.skippedCommentReasons).toEqual([{ name: 'irrelevant', count: 1 }])
+    expect(s.latency.commentToPlay).toEqual({ count: 2, average: 6000, p95: 7000 })
+    expect(s.latency.decision.count).toBe(0)
+    expect(s.latency.tts.average).toBe(1000)
+    expect(indexHistory(data.events.items, data.responses.items).replyTo(b)).toBe(r)
+    expect(latencySummary([undefined, 10, 20, 30])).toEqual({ count: 3, average: 20, p95: 30 })
+  })
+
+  it('separates preview tests, preserves chronological order and supports Thai search', () => {
+    const rows = timeline(data.events.items, data.responses.items)
+    expect(rows.map((row) => row.id)).toEqual(['r:p1', 'e:e1', 'e:e2', 'r:r1', 'e:e3'])
+    expect(rows.filter((row) => matchesHistory(row, 'preview')).map((row) => row.id)).toEqual(['r:p1'])
+    expect(rows.filter((row) => matchesHistory(row, 'conversation', 'สวัสดี')).length).toBe(4)
+  })
+
+  it('exports analysis without raw viewer IDs, display names, voice instructions or audio URLs', () => {
+    const exported = historyExport(data)
+    const json = JSON.stringify(exported)
+    expect(exported.complete).toBe(true)
+    expect(exported.events.every((e) => e.viewer === 'Viewer 1')).toBe(true)
+    for (const hidden of ['private-viewer', 'Private Display Name', 'private instruction', 'private-voice', '/private-audio']) {
+      expect(json.includes(hidden)).toBe(false)
+    }
+    expect(historyExport({ ...data, events: { ...data.events, complete: false } }).complete).toBe(false)
+  })
+})
