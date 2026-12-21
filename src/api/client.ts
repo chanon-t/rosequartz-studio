@@ -16,6 +16,7 @@ import type {
   EventInput,
   Health,
   LiveEvent,
+  LiveInstructionRevision,
   LiveResponse,
   PreviewInput,
   Scene,
@@ -168,6 +169,10 @@ export const api = {
   createSession: (input: SessionInput) => json<Session>('/v1/sessions', body('POST', input)),
   sessions: (p: { limit?: number; mode?: SessionMode; engine?: SessionEngine } = {}, signal?: AbortSignal) => json<Session[]>('/v1/sessions' + query(p), { signal, cache: 'no-store' }),
   session: (id: string, signal?: AbortSignal) => json<Session>(sessionPath(id), { signal, cache: 'no-store' }),
+  updateLiveInstruction: (id: string, text: string, expectedRevision: number) =>
+    json<LiveInstructionRevision>(sessionPath(id) + '/live-instruction', body('PUT', { text, expectedRevision })),
+  sendDirectorCommand: (id: string, text: string, requestId: string) =>
+    json<LiveEvent>(sessionPath(id) + '/events/director-command', body('POST', { text, requestId })),
   endSession: (id: string) => json<Session>(sessionPath(id) + '/end', { method: 'POST' }),
   sendEvent: (id: string, e: EventInput) => json<LiveEvent>(sessionPath(id) + '/events', body('POST', e)),
   events: (id: string, limit = 50, before?: string, signal?: AbortSignal) => json<LiveEvent[]>(sessionPath(id) + '/events' + query({ limit, before }), { signal, cache: 'no-store' }),

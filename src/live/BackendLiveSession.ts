@@ -302,7 +302,7 @@ export class BackendLiveSession<T extends LiveState = SessionState> {
   private count(events: readonly LiveEvent[]): void {
     const a = { ...this.audience }
     for (const e of events) {
-      if (this.counted.has(e._id)) continue
+      if (e.type === 'director_command' || this.counted.has(e._id)) continue
       this.counted.add(e._id)
       a.events++
       this.audienceViewers.add(e.viewer.id)

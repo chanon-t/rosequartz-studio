@@ -376,3 +376,18 @@ Debug and test hooks: `?debug=1` exposes `window.__rosequartz` (viewer and runti
 three.js (MIT), three-vrm (MIT) and Noto Sans Thai (SIL OFL 1.1) notices are in `public/licenses/` and
 are copied into every build. Legal comments are kept in the JS bundle, and the offline HTML
 carries the notices in a trailing comment, as the reference does.
+
+
+## Director console
+
+Live Studio and Live Simulation support optional per-session **Live instruction** during
+setup, editable after creation. Save an empty instruction to clear it. Updates apply to
+the next decision and never alter the character profile or speech already in flight.
+The **Director command** control sends a private one-time request to the backend queue.
+In LIVE it is enabled after TikTok connects; simulation allows a no-cost Mock AI rehearsal.
+Commands wait for the current response and then run ahead of audience events, without
+interrupting sound. Mock AI acknowledges text-only; Real AI generates/moderates/synthesizes
+speech normally. The operator feed shows command status; LIVE History shows actual connected
+broadcasts, private commands, linked replies and instruction revisions. Audience counts
+exclude the director. JSON export includes private session instructions and command text;
+review before sharing. Neither the command nor the instruction is rendered on the broadcast.

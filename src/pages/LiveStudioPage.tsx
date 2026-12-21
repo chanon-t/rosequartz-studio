@@ -26,6 +26,7 @@ import { studio, useStudio } from '../studio/store.ts'
 import { useSelection } from '../studio/useSelection.ts'
 import { BackendNotice } from '../ui/BackendNotice.tsx'
 import { clockText, ProgramFrame, Section, useToast } from '../ui/controls.tsx'
+import { DirectorPanel, LiveInstructionSetup } from './live/DirectorPanel.tsx'
 import { EventFeed } from './live/EventFeed.tsx'
 import { Inspector } from './live/Inspector.tsx'
 import { ProblemNotice, type Problem } from './live/ProblemNotice.tsx'
@@ -49,6 +50,7 @@ export function LiveStudioPage() {
   const [snap, setSnap] = useState<LiveSnapshot | null>(null)
   const [last, setLast] = useState<LiveSnapshot | null>(null)
   const [starting, setStarting] = useState('')
+  const [instruction, setInstruction] = useState('')
   const [problem, setProblem] = useState<Problem | null>(null)
   const [rejoined, setRejoined] = useState(false)
   const [inspector, setInspector] = useState(false)
@@ -206,6 +208,7 @@ export function LiveStudioPage() {
         mode: 'live',
         prepare: true,
         engine: config.engine,
+        ...(instruction.trim() ? { liveInstruction: instruction.trim() } : {}),
         tiktokUsername: user.username,
         configuration: { assetMode: 'registry', outfitId: sel.outfit.id, sceneId: sel.scene.id, cameraPreset: sel.camera.id, aspectRatio: config.aspect, pose: sel.pose },
       })
@@ -220,6 +223,7 @@ export function LiveStudioPage() {
         throw e
       }
       monitor(s)
+      setInstruction('')
     } catch (e) {
       if (e instanceof ApiError && e.conflict) setProblem({ kind: 'conflict', message: e.message, active: await activeSession() })
       else if (e instanceof ApiError && e.unavailable) setProblem({ kind: 'unavailable', message: e.message })
@@ -378,6 +382,7 @@ export function LiveStudioPage() {
               </div>
             ) : null}
             {connector && !preparing ? <ConnectorPanel session={snap.session} c={connector} notify={notify} /> : null}
+            <DirectorPanel key={snap.session._id} session={snap.session} events={snap.events} responses={snap.responses} enabled={!preparing && !!snap.state && !!snap.session.tiktokRoomId} notify={notify} />
             <BroadcastAccessPanel key={snap.session._id} sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} preview={preparing ? { engine, speech: snap.state?.previewSpeech, streamReady: snap.connection === 'live' && !!snap.state } : undefined} />
             {!preparing ? <EventFeed events={snap.events} start={startedAt} origins={NO_ORIGINS} empty="Real TikTok events appear here once the connector is connected and viewers interact." /> : null}
           </>
@@ -411,6 +416,7 @@ export function LiveStudioPage() {
                 audience="tiktok"
                 header={<AccountSection value={tiktokUsername} problem={tiktokUsername ? user.problem : ''} disabled={!!starting} />}
               >
+                <LiveInstructionSetup value={instruction} onChange={setInstruction} disabled={!!starting} />
                 <Section title="Broadcast output">
                   <BroadcastSetupNote />
                 </Section>

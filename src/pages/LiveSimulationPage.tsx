@@ -21,6 +21,7 @@ import { studio, useStudio } from '../studio/store.ts'
 import { useSelection } from '../studio/useSelection.ts'
 import { BackendNotice } from '../ui/BackendNotice.tsx'
 import { clockText, ProgramFrame, Segmented, useToast } from '../ui/controls.tsx'
+import { DirectorPanel, LiveInstructionSetup } from './live/DirectorPanel.tsx'
 import { EventFeed } from './live/EventFeed.tsx'
 import { InjectPanel } from './live/InjectPanel.tsx'
 import { Inspector } from './live/Inspector.tsx'
@@ -44,6 +45,7 @@ export function LiveSimulationPage() {
   const [snap, setSnap] = useState<LiveSnapshot | null>(null)
   const [last, setLast] = useState<LiveSnapshot | null>(null)
   const [starting, setStarting] = useState('')
+  const [instruction, setInstruction] = useState('')
   const [problem, setProblem] = useState<Problem | null>(null)
   const [inspector, setInspector] = useState(false)
   const [captions, setCaptions] = useState(true)
@@ -184,6 +186,7 @@ export function LiveSimulationPage() {
         voiceId: sel.voice?.id,
         mode: 'test',
         engine: config.engine,
+        ...(instruction.trim() ? { liveInstruction: instruction.trim() } : {}),
         configuration: { assetMode: 'registry', outfitId: sel.outfit.id, sceneId: sel.scene.id, cameraPreset: sel.camera.id, aspectRatio: config.aspect, pose: sel.pose },
       })
       // 3. Stage exactly the snapshot (same versions; already in memory).
@@ -203,6 +206,7 @@ export function LiveSimulationPage() {
       setSession(ls)
       ls.connect()
       sources.manual.start(send(ls))
+      setInstruction('')
     } catch (e) {
       if (e instanceof ApiError && e.conflict) setProblem({ kind: 'conflict', message: e.message, active: await findActiveSession() })
       else if (e instanceof ApiError && e.unavailable) setProblem({ kind: 'unavailable', message: e.message })
@@ -356,6 +360,7 @@ export function LiveSimulationPage() {
       <aside className="operatorPanel">
         {running && snap ? (
           <>
+            <DirectorPanel key={snap.session._id} session={snap.session} events={snap.events} responses={snap.responses} enabled={!!snap.state} notify={notify} />
             <EventFeed events={snap.events} start={startedAt} origins={snap.origins} />
             <InjectPanel manual={sources.manual} auto={sources.auto} autoRunning={autoRunning} onAuto={setAuto} />
           </>
@@ -368,7 +373,9 @@ export function LiveSimulationPage() {
             <BackendNotice state={catalog} compact />
             {problem ? <ProblemNotice problem={problem} onEndOther={(id) => void endOther(id)} onDismiss={() => setProblem(null)} /> : null}
             {sel ? (
-              <SessionSetup config={config} sel={sel} characters={catalog.characters} scenes={catalog.scenes} health={catalog.health} onChange={change} cpu={cpu} disabled={!!starting} />
+              <SessionSetup config={config} sel={sel} characters={catalog.characters} scenes={catalog.scenes} health={catalog.health} onChange={change} cpu={cpu} disabled={!!starting}>
+                <LiveInstructionSetup value={instruction} onChange={setInstruction} disabled={!!starting} />
+              </SessionSetup>
             ) : catalog.status === 'ready' ? (
               <p className="note pad">No active characters in the backend catalog.</p>
             ) : null}

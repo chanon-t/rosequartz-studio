@@ -95,3 +95,25 @@ describe('recorded session review', () => {
     expect(historyExport({ ...data, events: { ...data.events, complete: false } }).complete).toBe(false)
   })
 })
+
+it('records private commands without counting the director as an audience viewer', () => {
+  const director: LiveEvent = {
+    _id: 'd1', sessionId: 's1', externalEventId: 'command-1', source: 'director',
+    type: 'director_command', viewer: { id: 'director', name: 'Director' },
+    payload: { text: 'Ask about the new year' }, receivedAt: ts(15), status: 'handled',
+    priority: 5, instructionRevision: 2,
+  }
+  const revision = { revision: 2, text: 'Discuss travel', updatedAt: ts(10) }
+  const withCommand: HistoryData = {
+    ...data, session: { ...session, liveInstruction: revision, liveInstructionHistory: [revision] },
+    events: { items: [director, ...data.events.items], complete: true },
+  }
+  const result = summarizeHistory(withCommand)
+  expect(result.events).toBe(3)
+  expect(result.viewers).toBe(1)
+  expect(result.directorCommands).toBe(1)
+  expect(timeline(withCommand.events.items, []).filter((row) => matchesHistory(row, 'director_command')).length).toBe(1)
+  const exp = historyExport(withCommand)
+  expect(exp.session.liveInstructionHistory).toEqual([revision])
+  expect(exp.events.find((e) => e.id === 'd1')).toMatchObject({ viewer: 'Director', instructionRevision: 2 })
+})

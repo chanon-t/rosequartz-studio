@@ -1,11 +1,11 @@
 // Viewer event feed: events as recorded by the backend, with their processing status.
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { EventStatus, LiveEvent } from '../../api/types.ts'
-import { describeBackendEvent, type LiveEventOrigin, type LiveEventType } from '../../live/events.ts'
+import { describeBackendEvent, type LiveEventOrigin } from '../../live/events.ts'
 import { Icon, type IconName } from '../../playground/Icon.tsx'
 import { clockText } from '../../ui/controls.tsx'
 
-export const EVENT_ICON: Record<LiveEventType, IconName> = { join: 'userPlus', comment: 'message', like: 'heart', gift: 'gift', follow: 'star' }
+export const EVENT_ICON: Record<LiveEvent['type'], IconName> = { join: 'userPlus', comment: 'message', like: 'heart', gift: 'gift', follow: 'star', director_command: 'bolt' }
 
 /** Backend status → label and badge style (existing feed styles). */
 export const EVENT_STATUS: Record<EventStatus, { label: string; style: string }> = {
@@ -39,12 +39,12 @@ const Row = memo(function Row({ e, start, origin }: { e: LiveEvent; start: numbe
         <span className="feedTop">
           <b>{e.viewer.name}</b>
           <time>{clockText(Date.parse(e.receivedAt) - start)}</time>
-          {origin === 'auto' ? <span className="origin">auto</span> : null}
+          {e.type === 'director_command' ? <span className="origin">private command</span> : origin === 'auto' ? <span className="origin">auto</span> : null}
         </span>
-        <span className={'feedText' + (e.type === 'comment' ? ' said' : '')}>{describeBackendEvent(e)}</span>
+        <span className={'feedText' + (e.type === 'comment' || e.type === 'director_command' ? ' said' : '')}>{describeBackendEvent(e)}</span>
         {text ? <span className="feedNote" title={text}>{text}</span> : null}
       </span>
-      <span className={'status s-' + s.style}>{s.label}</span>
+      <span className={'status s-' + s.style}>{e.type === 'director_command' && e.status === 'handled' ? 'Generated' : s.label}</span>
     </li>
   )
 })

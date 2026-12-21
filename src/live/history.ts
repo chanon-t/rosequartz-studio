@@ -112,7 +112,8 @@ export function isRecordedLiveSession(s: Session): boolean {
 }
 
 export function summarizeHistory(data: HistoryData) {
-  const events = data.events.items
+  const events = data.events.items.filter((e) => e.type !== 'director_command')
+  const commands = data.events.items.filter((e) => e.type === 'director_command')
   const responses = data.responses.items.filter((r) => r.purpose !== 'preview')
   const comments = events.filter((e) => e.type === 'comment')
   const index = indexHistory(events, responses)
@@ -128,6 +129,8 @@ export function summarizeHistory(data: HistoryData) {
   })
   return {
     events: events.length,
+    directorCommands: commands.length,
+    directorStatuses: counts(commands.map((e) => e.status)),
     viewers: new Set(events.map((e) => e.viewer.id)).size,
     comments: comments.length,
     delivered,
@@ -160,11 +163,12 @@ export function summarizeHistory(data: HistoryData) {
 export type HistoryRow =
   | { kind: 'event'; id: string; at: string; event: LiveEvent }
   | { kind: 'response'; id: string; at: string; response: LiveResponse }
-export type HistoryFilter = 'conversation' | 'all' | 'comment' | 'response' | 'issues' | 'like' | 'gift' | 'join'
+export type HistoryFilter = 'conversation' | 'all' | 'comment' | 'response' | 'issues' | 'like' | 'gift' | 'join' | 'director_command'
 
 export function eventText(e: LiveEvent): string {
   switch (e.type) {
-    case 'comment': return e.payload.text
+    case 'comment':
+    case 'director_command': return e.payload.text
     case 'like': return e.payload.count.toLocaleString() + ' likes'
     case 'gift': return e.payload.name + ' × ' + e.payload.quantity
     case 'join': return 'Joined the LIVE'
@@ -186,9 +190,9 @@ export function matchesHistory(row: HistoryRow, filter: HistoryFilter, query = '
   let searchable: string
   if (row.kind === 'event') {
     const e = row.event
-    matches = filter === 'all' || filter === e.type || (filter === 'conversation' && e.type === 'comment') ||
+    matches = filter === 'all' || filter === e.type || (filter === 'conversation' && (e.type === 'comment' || e.type === 'director_command')) ||
       (filter === 'issues' && issueEvents.has(e.status)) || (filter === 'join' && e.type === 'follow')
-    searchable = [e.viewer.name, eventText(e), e.type, e.status, e.decision?.reason, e.decision?.mode, e.decision?.intent, e.responseId, e._id].join(' ')
+    searchable = [e.viewer.name, eventText(e), e.type, e.status, e.decision?.reason, e.decision?.mode, e.decision?.intent, e.responseId, e._id, e.instructionRevision === undefined ? '' : 'revision ' + e.instructionRevision].join(' ')
   } else {
     const r = row.response
     matches = r.purpose !== 'preview' && (
@@ -200,7 +204,7 @@ export function matchesHistory(row: HistoryRow, filter: HistoryFilter, query = '
   return matches && searchable.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
 }
 
-/** A shareable review file, not a raw session dump: no prompts, viewer IDs, tokens or audio URLs. */
+/** Operator review file: private session guidance is included, not character prompts or credentials. */
 export function historyExport(data: HistoryData) {
   const s = data.session
   const people = new Map<string, string>()
@@ -210,19 +214,21 @@ export function historyExport(data: HistoryData) {
   }
   return {
     version: 1,
-    note: 'Viewer identifiers replaced; comment and reply text may still contain names or personal information. Pre-LIVE test speech excluded from all records and metrics. Counts describe captured records, not TikTok analytics.',
+    note: 'Viewer identifiers replaced; comment and reply text may still contain names or personal information. Contains private director commands and live instruction revisions; review before sharing. Pre-LIVE test speech excluded from all records and metrics. Counts describe captured records, not TikTok analytics.',
     complete: data.events.complete && data.responses.complete,
     fetchedAt: data.fetchedAt,
     session: {
       id: s._id, character: s.characterSnapshot.name, mode: s.mode, engine: s.engine,
       status: s.status, broadcastPhase: s.broadcastPhase, startedAt: s.liveStartedAt ?? s.startedAt,
       liveStartedAt: s.liveStartedAt, endedAt: s.endedAt,
+      liveInstructionHistory: s.liveInstructionHistory ?? (s.liveInstruction ? [s.liveInstruction] : []),
       model: s.characterSnapshot.model, routerModel: s.characterSnapshot.routerModel,
       voice: { name: s.characterSnapshot.voice.name, provider: s.characterSnapshot.voice.provider, model: s.characterSnapshot.voice.model },
     },
     summary: summarizeHistory(data),
     events: [...data.events.items].reverse().map((e) => ({
-      id: e._id, type: e.type, viewer: alias(e.viewer.id), payload: e.payload,
+      id: e._id, type: e.type, viewer: e.type === 'director_command' ? 'Director' : alias(e.viewer.id), payload: e.payload,
+      source: e.source, instructionRevision: e.instructionRevision,
       receivedAt: e.receivedAt, occurredAt: e.occurredAt, status: e.status,
       decision: e.decision ? {
         mode: e.decision.mode, reason: e.decision.reason, intent: e.decision.intent,
@@ -238,6 +244,7 @@ export function historyExport(data: HistoryData) {
       playedAt: r.playedAt, completedAt: r.completedAt,
       audio: r.audio ? { durationMs: r.audio.durationMs, bytes: r.audio.bytes } : null,
       timingsMs: responseTimings(r),
+      liveInstructionRevision: number(r.metrics?.liveInstructionRevision),
     })),
   }
 }

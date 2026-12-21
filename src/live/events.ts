@@ -94,6 +94,7 @@ export function describeBackendEvent(e: LiveEvent): string {
     case 'join':
       return 'joined the live'
     case 'comment':
+    case 'director_command':
       return e.payload.text
     case 'like':
       return `sent ${e.payload.count} like${e.payload.count === 1 ? '' : 's'}`

@@ -153,6 +153,7 @@ export interface SessionInput {
   tiktokUsername?: string
   /** Prepare a live session without connecting to TikTok yet. */
   prepare?: boolean
+  liveInstruction?: string
 }
 
 export interface VisualSnapshot {
@@ -177,6 +178,12 @@ export interface CharacterSnapshot {
 export type SessionStatus = 'active' | 'ended' | 'failed'
 export type EventSource = 'mock' | 'tiktok'
 
+export interface LiveInstructionRevision {
+  revision: number
+  text: string
+  updatedAt: string
+}
+
 export interface Session {
   _id: string
   characterId: string
@@ -189,6 +196,8 @@ export interface Session {
   broadcastPhase?: 'preview' | 'live'
   previewSpeechId?: string
   liveStartedAt?: string
+  liveInstruction?: LiveInstructionRevision
+  liveInstructionHistory?: LiveInstructionRevision[]
   configuration: SessionConfiguration
   characterSnapshot: CharacterSnapshot
   status: SessionStatus
@@ -212,7 +221,8 @@ export interface Decision {
 export type EventType = 'join' | 'comment' | 'like' | 'gift' | 'follow'
 export type EventStatus = 'pending' | 'processing' | 'deferred' | 'handled' | 'ignored' | 'blocked' | 'expired' | 'failed' | 'cancelled'
 
-interface EventBase<T extends EventType, P, S extends EventSource> {
+type RecordedEventType = EventType | 'director_command'
+interface EventBase<T extends RecordedEventType, P, S extends EventSource | 'director'> {
   externalEventId: string
   source: S
   type: T
@@ -230,7 +240,7 @@ type AudienceEvent<S extends EventSource> =
 export type EventInput = AudienceEvent<'mock'>
 
 /** A recorded event: mock events from the Studio, or real events from the backend connector. */
-export type LiveEvent = AudienceEvent<EventSource> & {
+export type LiveEvent = (AudienceEvent<EventSource> | EventBase<'director_command', { text: string }, 'director'>) & {
   _id: string
   sessionId: string
   receivedAt: string
@@ -240,6 +250,7 @@ export type LiveEvent = AudienceEvent<EventSource> & {
   status: EventStatus
   decision?: Decision
   responseId?: string
+  instructionRevision?: number
 }
 
 export type ResponseStatus = 'generating' | 'ready' | 'playing' | 'completed' | 'failed' | 'cancelled'

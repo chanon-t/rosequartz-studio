@@ -579,3 +579,28 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
   .historyBreakdowns { grid-template-columns: 1fr; }
   .historyPage > .pageHeader { flex-wrap: wrap; align-items: flex-start; }
 }
+
+/* Private operator controls, never part of the program frame. */
+.directorPanel { flex: none; padding: 14px 16px; border-bottom: 1px solid var(--hair); display: grid; gap: 12px; }
+.directorInstruction { border: 1px solid var(--hair-2); border-radius: 10px; padding: 10px; background: var(--surface-2); }
+.directorInstruction summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 650; }
+.directorInstruction summary span, .directorHead h3 { display: flex; align-items: center; gap: 6px; }
+.directorInstruction summary svg, .directorHead svg { width: 15px; height: 15px; color: var(--accent-text); }
+.directorInstruction summary small, .directorActions small { color: var(--text-3); font-size: 11px; font-weight: 400; }
+.directorInstruction[open] summary { margin-bottom: 10px; }
+.directorCommand { display: grid; gap: 8px; }
+.directorHead, .directorActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.directorHead h3 { font-size: 14px; }
+.directorHead > span { font-size: 11px; color: var(--accent-text); background: var(--accent-soft); padding: 3px 6px; border-radius: 5px; }
+.directorActions { margin-top: 6px; flex-wrap: wrap; }
+.directorPanel textarea { resize: vertical; min-height: 70px; }
+.directorPanel .note { margin: 4px 0 0; }
+.directorLast { background: var(--surface-2); border-radius: 8px; padding: 9px; font-size: 12px; overflow-wrap: anywhere; }
+.directorLast p { color: var(--text-2); white-space: pre-wrap; margin-top: 5px; }
+.directorLast small { color: var(--text-3); }
+.feedRow.director_command .feedIcon { color: var(--accent-text); background: var(--accent-soft); }
+.historyInstruction { margin-bottom: 14px; }
+.historyInstruction summary { font-size: 14px; font-weight: 650; cursor: pointer; }
+.historyInstruction > div { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--hair); font-size: 13px; }
+.historyInstruction > div small { margin-left: 8px; color: var(--text-3); }
+.historyInstruction > div p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 5px; color: var(--text-2); }

@@ -23,7 +23,7 @@ const duration = (s: Session) => {
 const statusClass = (s: string) => s === 'failed' || s === 'blocked' ? 'bad' : s === 'completed' || s === 'ended' ? 'good' : s === 'active' || s === 'playing' ? 'active' : ''
 const FILTERS: { id: HistoryFilter; name: string }[] = [
   { id: 'conversation', name: 'Conversation' }, { id: 'all', name: 'All live records' },
-  { id: 'comment', name: 'Comments' }, { id: 'response', name: 'Responses' },
+  { id: 'comment', name: 'Comments' }, { id: 'director_command', name: 'Director commands' }, { id: 'response', name: 'Responses' },
   { id: 'issues', name: 'Issues' }, { id: 'like', name: 'Likes' },
   { id: 'gift', name: 'Gifts' }, { id: 'join', name: 'Joins / follows' },
 ]
@@ -175,13 +175,13 @@ function HistoryReview({ data }: { data: HistoryData }) {
         </div>
         <div className="historyExport">
           <button className="ghostBtn" onClick={() => downloadReview(data)}><Icon name="download" /> Export JSON</button>
-          <small>Viewer identifiers replaced; review text before sharing.</small>
+          <small>Viewer IDs replaced. Includes private instructions; review before sharing.</small>
         </div>
       </div>
       {!full ? <div className="notice warn" role="status"><Icon name="alert" /><div><b>Partial history</b><p>Only the latest records up to the safety limit were loaded. All metrics, filters and export describe the loaded records only.</p></div></div> : null}
       {s.status === 'active' ? <p className="historyCallout">Snapshot of an active session · Refresh for newer records.</p> : null}
       <section className="historyStats" aria-label="Session statistics">
-        <Stat label="Captured events" value={fmtNumber(summary.events)} note={fmtNumber(summary.viewers) + ' distinct interacting viewers'} />
+        <Stat label="Captured events" value={fmtNumber(summary.events)} note={fmtNumber(summary.viewers) + ' distinct viewers · ' + summary.directorCommands + ' director commands (separate)'} />
         <Stat label="Comments" value={fmtNumber(summary.comments)} note={fmtNumber(summary.delivered) + ' linked to completed speech'} />
         <Stat label="Comment coverage" value={percentage} note="Completed speak responses / comments" />
         <Stat label="Responses completed" value={fmtNumber(summary.completed) + ' / ' + fmtNumber(summary.responses)} note={fmtNumber(summary.failed) + ' failed · ' + fmtNumber(summary.speech) + ' speech'} />
@@ -189,6 +189,14 @@ function HistoryReview({ data }: { data: HistoryData }) {
         <Stat label="Comment to speech · P95" value={fmtMs(summary.latency.commentToPlay.p95)} note={summary.latency.commentToPlay.count + ' measured comments'} />
       </section>
       <p className="historyFootnote">Counts are from captured interaction records, not total TikTok viewers or official analytics.{s.engine === 'mock' ? ' Mock replies may be text-only.' : ''}</p>
+      {(s.liveInstructionHistory?.length || s.liveInstruction) ? (
+        <details className="historyPanel historyInstruction">
+          <summary>Live instruction revisions ({s.liveInstructionHistory?.length ?? 1})</summary>
+          {(s.liveInstructionHistory ?? (s.liveInstruction ? [s.liveInstruction] : [])).map((entry) => (
+            <div key={entry.revision}><b>Revision {entry.revision}</b><small>{fmtDate(entry.updatedAt)}</small><p>{entry.text || 'Instruction cleared'}</p></div>
+          ))}
+        </details>
+      ) : null}
       <div className="historyDiagnostics">
         <section className="historyPanel">
           <h3>Response latency</h3>
@@ -203,6 +211,7 @@ function HistoryReview({ data }: { data: HistoryData }) {
           <Breakdown title="Reasons comments were not handled" items={summary.skippedCommentReasons} />
           <Breakdown title="Response errors" items={summary.responseErrors} />
           <Breakdown title="Event outcomes" items={summary.eventStatuses} />
+          {summary.directorCommands ? <Breakdown title="Director command outcomes" items={summary.directorStatuses} /> : null}
           <Breakdown title="Response outcomes" items={summary.responseStatuses} />
         </div>
       </div>
@@ -248,11 +257,13 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
     <time title={fmtDate(row.at)}>{timestamp(row.at, base)}<small>{fmtTime(row.at)}</small></time>
     <span className={'historyGlyph ' + (r ? 'reply' : '')}><Icon name={e ? EVENT_ICON[e.type] : 'spark'} /></span>
     <div className="historyRowContent">
-      <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type ?? (r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
+      <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type === 'director_command' ? 'Director command' : e?.type ?? (r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
       <p className="historyUtterance">{e ? eventText(e) : r?.text ?? (r?.mode === 'react' ? 'Nonverbal reaction' : 'No speech text recorded')}</p>
+      {e?.instructionRevision !== undefined ? <p className="note">Live instruction revision {e.instructionRevision}</p> : null}
       {e?.decision ? <p className="historyDecision"><b>Decision:</b> {e.decision.mode} · {e.decision.reason.replaceAll('_', ' ')} · {e.decision.intent} / {e.decision.emotion} · {e.decision.safe ? 'safe' : 'not approved'}</p> : null}
       {linked ? <div className="historyLinked"><span>{linked.mode === 'speak' ? 'Speech' : 'Reaction'} · {linked.status}{linked.text ? ' · ' + linked.text : ''}</span><button className="linkBtn" onClick={() => jump(linked)}>View response <Icon name="arrowRight" /></button></div> : e?.responseId ? <p className="note">Linked response not in loaded records.</p> : null}
       {r ? <>
+        {typeof r.metrics?.liveInstructionRevision === 'number' ? <p className="note">Live instruction revision {r.metrics.liveInstructionRevision}</p> : null}
         <p className="historyDecision">{r.intent} / {r.emotion}{r.audio ? ' · Audio' : ' · No audio'}{r.error ? ' · ' + r.error.replaceAll('_', ' ') : ''}</p>
         {triggerEvents.length ? <p className="historyTriggers">For {triggerEvents.slice(0, 4).map((x) => x.viewer.name + ': ' + eventText(x)).join(' · ')}{triggerEvents.length > 4 ? ' +' + (triggerEvents.length - 4) + ' more' : ''}{triggerEvents.length < r.triggerEventIds.length ? ' · Additional events not loaded' : ''}</p> : r.triggerEventIds.length ? <p className="note">{r.triggerEventIds.length} triggering events not in loaded records.</p> : null}
         <div className="historyStages">
