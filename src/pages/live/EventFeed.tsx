@@ -2,6 +2,7 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { EventStatus, LiveEvent } from '../../api/types.ts'
 import { describeBackendEvent, type LiveEventOrigin } from '../../live/events.ts'
+import { guardrailReason, isCooldownEvent } from '../../live/guardrail.ts'
 import { Icon, type IconName } from '../../playground/Icon.tsx'
 import { clockText } from '../../ui/controls.tsx'
 
@@ -23,7 +24,8 @@ export const EVENT_STATUS: Record<EventStatus, { label: string; style: string }>
 function note(e: LiveEvent): string {
   const d = e.decision
   if (!d) return ''
-  const reason = d.reason.replaceAll('_', ' ')
+  const reason = guardrailReason(e) ?? d.reason.replaceAll('_', ' ')
+  if (isCooldownEvent(e) && e.viewerBehavior?.cooldownUntil) return reason + ' · until ' + new Date(e.viewerBehavior.cooldownUntil).toLocaleTimeString()
   return d.mode === 'ignore' || d.mode === 'defer' ? reason : `${d.mode} · ${d.intent} · ${d.emotion}${reason ? ' · ' + reason : ''}`
 }
 
@@ -44,7 +46,7 @@ const Row = memo(function Row({ e, start, origin }: { e: LiveEvent; start: numbe
         <span className={'feedText' + (e.type === 'comment' || e.type === 'director_command' ? ' said' : '')}>{describeBackendEvent(e)}</span>
         {text ? <span className="feedNote" title={text}>{text}</span> : null}
       </span>
-      <span className={'status s-' + s.style}>{e.type === 'director_command' && e.status === 'handled' ? 'Generated' : s.label}</span>
+      <span className={'status s-' + s.style}>{isCooldownEvent(e) ? 'Cooldown' : e.type === 'director_command' && e.status === 'handled' ? 'Generated' : s.label}</span>
     </li>
   )
 })

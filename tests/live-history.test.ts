@@ -117,3 +117,42 @@ it('records private commands without counting the director as an audience viewer
   expect(exp.session.liveInstructionHistory).toEqual([revision])
   expect(exp.events.find((e) => e.id === 'd1')).toMatchObject({ viewer: 'Director', instructionRevision: 2 })
 })
+
+it('separates guardrail outcomes from normal persona skips and exports private diagnostics', () => {
+  const cooldownUntil = ts(32)
+  const repeat: LiveEvent = {
+    ...comment('repeat', 'ignored', 12),
+    decision: { mode: 'ignore', reason: 'viewer_repeat', intent: 'idle', emotion: 'neutral', priority: 0, safe: true },
+    viewerBehavior: { recentComments: 1, repeatedComments: 1, confirmedDisruptive: 0 },
+  }
+  const cooldown: LiveEvent = {
+    ...comment('cooldown', 'ignored', 13),
+    decision: { mode: 'ignore', reason: 'viewer_repeat_cooldown', intent: 'idle', emotion: 'neutral', priority: 0, safe: true },
+    viewerBehavior: { recentComments: 2, repeatedComments: 2, confirmedDisruptive: 0, cooldownUntil },
+  }
+  const later: LiveEvent = {
+    ...comment('later', 'ignored', 14),
+    decision: { mode: 'ignore', reason: 'viewer_cooldown', intent: 'idle', emotion: 'neutral', priority: 0, safe: true },
+    viewerBehavior: { recentComments: 3, repeatedComments: 2, confirmedDisruptive: 0, cooldownUntil },
+  }
+  const history = { ...data, events: { ...data.events, items: [later, cooldown, repeat, ...data.events.items] } }
+  const summary = summarizeHistory(history)
+  expect(summary.guardrailEvents).toBe(3)
+  expect(summary.cooldownEvents).toBe(2)
+  expect(summary.cooldownViewers).toBe(1)
+  expect(timeline(history.events.items, history.responses.items).filter((row) => matchesHistory(row, 'guardrail')).length).toBe(3)
+  expect(timeline(history.events.items, []).filter((row) => matchesHistory(row, 'guardrail', 'repeated comment')).length).toBe(2)
+  expect(historyExport(history).events.find((e) => e.id === 'cooldown')?.viewerBehavior).toEqual(cooldown.viewerBehavior)
+  expect(JSON.stringify(historyExport(history))).not.toContain('private-viewer')
+})
+
+it('exports only relevant decision probability scores when providers return them', () => {
+  const diagnosed: LiveEvent = {
+    ...c,
+    decision: { mode: 'ignore', reason: 'safety_uncertain', intent: 'idle', emotion: 'neutral', priority: 0, safe: false, metrics: { inputSafetyProbability: .74, disruptionProbability: .1, respondProbability: 1.4, private: 'not exported' } },
+  }
+  const review = historyExport({ ...data, events: { items: [diagnosed], complete: true } })
+  expect(review.events[0]?.decision).toMatchObject({ inputSafetyProbability: .74, disruptionProbability: .1 })
+  expect(review.events[0]?.decision?.respondProbability).toBeUndefined()
+  expect(JSON.stringify(review)).not.toContain('not exported')
+})

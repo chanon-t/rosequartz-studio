@@ -239,6 +239,14 @@ type AudienceEvent<S extends EventSource> =
 /** Body of POST /sessions/:id/events: mock events only (real events never come from the Studio). */
 export type EventInput = AudienceEvent<'mock'>
 
+/** Private, comment-only diagnostics derived by the backend, counting prior comments. */
+export interface ViewerBehaviorSnapshot {
+  recentComments: number
+  repeatedComments: number
+  confirmedDisruptive: number
+  cooldownUntil?: string
+}
+
 /** A recorded event: mock events from the Studio, or real events from the backend connector. */
 export type LiveEvent = (AudienceEvent<EventSource> | EventBase<'director_command', { text: string }, 'director'>) & {
   _id: string
@@ -251,6 +259,7 @@ export type LiveEvent = (AudienceEvent<EventSource> | EventBase<'director_comman
   decision?: Decision
   responseId?: string
   instructionRevision?: number
+  viewerBehavior?: ViewerBehaviorSnapshot
 }
 
 export type ResponseStatus = 'generating' | 'ready' | 'playing' | 'completed' | 'failed' | 'cancelled'

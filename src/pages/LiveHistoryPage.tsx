@@ -5,6 +5,7 @@ import {
   collectHistory, elapsed, eventText, historyExport, indexHistory, isRecordedLiveSession, matchesHistory,
   responseTimings, summarizeHistory, timeline, type HistoryData, type HistoryFilter, type HistoryRow,
 } from '../live/history.ts'
+import { decisionConfidence, guardrailReason, isCooldownEvent, outputConfidence } from '../live/guardrail.ts'
 import { Icon } from '../playground/Icon.tsx'
 import { clockText, PageHeader } from '../ui/controls.tsx'
 import { EVENT_ICON, EVENT_STATUS } from './live/EventFeed.tsx'
@@ -24,7 +25,7 @@ const statusClass = (s: string) => s === 'failed' || s === 'blocked' ? 'bad' : s
 const FILTERS: { id: HistoryFilter; name: string }[] = [
   { id: 'conversation', name: 'Conversation' }, { id: 'all', name: 'All live records' },
   { id: 'comment', name: 'Comments' }, { id: 'director_command', name: 'Director commands' }, { id: 'response', name: 'Responses' },
-  { id: 'issues', name: 'Issues' }, { id: 'like', name: 'Likes' },
+  { id: 'issues', name: 'Issues' }, { id: 'guardrail', name: 'Guardrail' }, { id: 'like', name: 'Likes' },
   { id: 'gift', name: 'Gifts' }, { id: 'join', name: 'Joins / follows' },
 ]
 
@@ -209,6 +210,12 @@ function HistoryReview({ data }: { data: HistoryData }) {
         <div className="historyBreakdowns">
           <Breakdown title="Comment outcomes" items={summary.commentStatuses} />
           <Breakdown title="Reasons comments were not handled" items={summary.skippedCommentReasons} />
+          {summary.guardrailEvents > 0 ? <div className="historyPanel historyBreakdown">
+            <h3>Guardrail outcomes</h3>
+            <p className="note">{fmtNumber(summary.guardrailEvents)} affected events · {fmtNumber(summary.cooldownViewers)} viewers with reply cooldowns ({fmtNumber(summary.cooldownEvents)} events)</p>
+            <ul>{summary.guardrailReasons.map((item) => <li key={item.name}><span>{item.name}</span><b>{fmtNumber(item.count)}</b></li>)}</ul>
+            <button className="linkBtn" onClick={() => { setFilter('guardrail'); setSearch(''); setPage(0) }}>Review affected records <Icon name="arrowRight" /></button>
+          </div> : null}
           <Breakdown title="Response errors" items={summary.responseErrors} />
           <Breakdown title="Event outcomes" items={summary.eventStatuses} />
           {summary.directorCommands ? <Breakdown title="Director command outcomes" items={summary.directorStatuses} /> : null}
@@ -251,7 +258,10 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
   const e = row.kind === 'event' ? row.event : undefined
   const r = row.kind === 'response' ? row.response : undefined
   const status = e?.status ?? r?.status ?? ''
-  const label = e ? e.status === 'handled' ? 'Handled' : (EVENT_STATUS[e.status]?.label ?? e.status) : status
+  const label = e ? isCooldownEvent(e) ? 'Cooldown' : e.status === 'handled' ? 'Handled' : (EVENT_STATUS[e.status]?.label ?? e.status) : status
+  const confidence = e ? decisionConfidence(e) : {}
+  const score = (n: number | undefined) => n === undefined ? '—' : Math.round(n * 100) + '%'
+  const outputSafety = r ? outputConfidence(r.metrics) : undefined
   const triggerEvents = r?.triggerEventIds.map((id) => eventsById.get(id)).filter((x): x is LiveEvent => !!x) ?? []
   return <li className={'historyTimelineRow ' + (r ? 'reply' : '')}>
     <time title={fmtDate(row.at)}>{timestamp(row.at, base)}<small>{fmtTime(row.at)}</small></time>
@@ -260,9 +270,12 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
       <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type === 'director_command' ? 'Director command' : e?.type ?? (r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
       <p className="historyUtterance">{e ? eventText(e) : r?.text ?? (r?.mode === 'react' ? 'Nonverbal reaction' : 'No speech text recorded')}</p>
       {e?.instructionRevision !== undefined ? <p className="note">Live instruction revision {e.instructionRevision}</p> : null}
-      {e?.decision ? <p className="historyDecision"><b>Decision:</b> {e.decision.mode} · {e.decision.reason.replaceAll('_', ' ')} · {e.decision.intent} / {e.decision.emotion} · {e.decision.safe ? 'safe' : 'not approved'}</p> : null}
+      {e?.decision ? <p className="historyDecision"><b>Decision:</b> {e.decision.mode} · {guardrailReason(e) ?? e.decision.reason.replaceAll('_', ' ')} · {e.decision.intent} / {e.decision.emotion} · {e.decision.safe ? 'safe' : 'not approved'}</p> : null}
+      {e && (confidence.inputSafetyProbability !== undefined || confidence.disruptionProbability !== undefined || confidence.respondProbability !== undefined) ? <p className="note">Model scores · Input safety {score(confidence.inputSafetyProbability)} · Disruption {score(confidence.disruptionProbability)} · Respond {score(confidence.respondProbability)}</p> : null}
+      {e && guardrailReason(e) && e.viewerBehavior ? <p className="note">Prior comments in 10s: {e.viewerBehavior.recentComments} · Repeats in 45s: {e.viewerBehavior.repeatedComments} · Confirmed disruption: {e.viewerBehavior.confirmedDisruptive}{e.viewerBehavior.cooldownUntil ? ' · Reply cooldown until ' + fmtTime(e.viewerBehavior.cooldownUntil) : ''}</p> : null}
       {linked ? <div className="historyLinked"><span>{linked.mode === 'speak' ? 'Speech' : 'Reaction'} · {linked.status}{linked.text ? ' · ' + linked.text : ''}</span><button className="linkBtn" onClick={() => jump(linked)}>View response <Icon name="arrowRight" /></button></div> : e?.responseId ? <p className="note">Linked response not in loaded records.</p> : null}
       {r ? <>
+        {outputSafety !== undefined ? <p className="note">Output safety score {score(outputSafety)}</p> : null}
         {typeof r.metrics?.liveInstructionRevision === 'number' ? <p className="note">Live instruction revision {r.metrics.liveInstructionRevision}</p> : null}
         <p className="historyDecision">{r.intent} / {r.emotion}{r.audio ? ' · Audio' : ' · No audio'}{r.error ? ' · ' + r.error.replaceAll('_', ' ') : ''}</p>
         {triggerEvents.length ? <p className="historyTriggers">For {triggerEvents.slice(0, 4).map((x) => x.viewer.name + ': ' + eventText(x)).join(' · ')}{triggerEvents.length > 4 ? ' +' + (triggerEvents.length - 4) + ' more' : ''}{triggerEvents.length < r.triggerEventIds.length ? ' · Additional events not loaded' : ''}</p> : r.triggerEventIds.length ? <p className="note">{r.triggerEventIds.length} triggering events not in loaded records.</p> : null}

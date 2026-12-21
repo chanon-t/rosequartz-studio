@@ -1,5 +1,6 @@
 // Read-only analysis of persisted sessions. No runtime, SSE, acknowledgements or paid calls.
 import type { LiveEvent, LiveResponse, Session } from '../api/types.ts'
+import { decisionConfidence, guardrailReason, isCooldownEvent, isGuardrailEvent, outputConfidence } from './guardrail.ts'
 
 export const HISTORY_PAGE_SIZE = 200
 export const HISTORY_RECORD_LIMIT = 20_000
@@ -116,6 +117,8 @@ export function summarizeHistory(data: HistoryData) {
   const commands = data.events.items.filter((e) => e.type === 'director_command')
   const responses = data.responses.items.filter((r) => r.purpose !== 'preview')
   const comments = events.filter((e) => e.type === 'comment')
+  const guardrailEvents = events.filter(isGuardrailEvent)
+  const cooldownEvents = comments.filter(isCooldownEvent)
   const index = indexHistory(events, responses)
   const timings = responses.map(responseTimings)
   const speech = responses.filter((r) => r.mode === 'speak')
@@ -134,6 +137,10 @@ export function summarizeHistory(data: HistoryData) {
     viewers: new Set(events.map((e) => e.viewer.id)).size,
     comments: comments.length,
     delivered,
+    guardrailEvents: guardrailEvents.length,
+    guardrailReasons: counts(guardrailEvents.map((e) => guardrailReason(e) ?? 'Unknown')),
+    cooldownEvents: cooldownEvents.length,
+    cooldownViewers: new Set(cooldownEvents.map((e) => e.viewer.id)).size,
     likes: events.reduce((sum, e) => sum + (e.type === 'like' ? e.payload.count : 0), 0),
     gifts: events.reduce((sum, e) => sum + (e.type === 'gift' ? e.payload.quantity : 0), 0),
     joins: events.filter((e) => e.type === 'join').length,
@@ -163,7 +170,7 @@ export function summarizeHistory(data: HistoryData) {
 export type HistoryRow =
   | { kind: 'event'; id: string; at: string; event: LiveEvent }
   | { kind: 'response'; id: string; at: string; response: LiveResponse }
-export type HistoryFilter = 'conversation' | 'all' | 'comment' | 'response' | 'issues' | 'like' | 'gift' | 'join' | 'director_command'
+export type HistoryFilter = 'conversation' | 'all' | 'comment' | 'response' | 'issues' | 'guardrail' | 'like' | 'gift' | 'join' | 'director_command'
 
 export function eventText(e: LiveEvent): string {
   switch (e.type) {
@@ -191,13 +198,13 @@ export function matchesHistory(row: HistoryRow, filter: HistoryFilter, query = '
   if (row.kind === 'event') {
     const e = row.event
     matches = filter === 'all' || filter === e.type || (filter === 'conversation' && (e.type === 'comment' || e.type === 'director_command')) ||
-      (filter === 'issues' && issueEvents.has(e.status)) || (filter === 'join' && e.type === 'follow')
-    searchable = [e.viewer.name, eventText(e), e.type, e.status, e.decision?.reason, e.decision?.mode, e.decision?.intent, e.responseId, e._id, e.instructionRevision === undefined ? '' : 'revision ' + e.instructionRevision].join(' ')
+      (filter === 'issues' && issueEvents.has(e.status)) || (filter === 'guardrail' && isGuardrailEvent(e)) || (filter === 'join' && e.type === 'follow')
+    searchable = [e.viewer.name, eventText(e), e.type, e.status, e.decision?.reason, guardrailReason(e), e.decision?.mode, e.decision?.intent, e.responseId, e._id, e.instructionRevision === undefined ? '' : 'revision ' + e.instructionRevision].join(' ')
   } else {
     const r = row.response
     matches = r.purpose !== 'preview' && (
       filter === 'all' || filter === 'conversation' || filter === 'response' ||
-      (filter === 'issues' && (r.status === 'failed' || r.status === 'cancelled'))
+      (filter === 'issues' && (r.status === 'failed' || r.status === 'cancelled')) || (filter === 'guardrail' && r.error === 'output_blocked')
     )
     searchable = [r.text, r.mode, r.status, r.intent, r.emotion, r.error, r._id].join(' ')
   }
@@ -229,11 +236,13 @@ export function historyExport(data: HistoryData) {
     events: [...data.events.items].reverse().map((e) => ({
       id: e._id, type: e.type, viewer: e.type === 'director_command' ? 'Director' : alias(e.viewer.id), payload: e.payload,
       source: e.source, instructionRevision: e.instructionRevision,
+      viewerBehavior: e.viewerBehavior,
       receivedAt: e.receivedAt, occurredAt: e.occurredAt, status: e.status,
       decision: e.decision ? {
         mode: e.decision.mode, reason: e.decision.reason, intent: e.decision.intent,
         emotion: e.decision.emotion, priority: e.decision.priority, safe: e.decision.safe,
         latencyMs: providerLatency(e.decision.metrics),
+        ...decisionConfidence(e),
       } : undefined,
       responseId: e.responseId,
     })),
@@ -244,6 +253,7 @@ export function historyExport(data: HistoryData) {
       playedAt: r.playedAt, completedAt: r.completedAt,
       audio: r.audio ? { durationMs: r.audio.durationMs, bytes: r.audio.bytes } : null,
       timingsMs: responseTimings(r),
+      outputSafetyProbability: outputConfidence(r.metrics),
       liveInstructionRevision: number(r.metrics?.liveInstructionRevision),
     })),
   }

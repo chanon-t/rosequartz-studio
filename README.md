@@ -391,3 +391,7 @@ speech normally. The operator feed shows command status; LIVE History shows actu
 broadcasts, private commands, linked replies and instruction revisions. Audience counts
 exclude the director. JSON export includes private session instructions and command text;
 review before sharing. Neither the command nor the instruction is rendered on the broadcast.
+
+### Audience guardrails
+
+Live Simulation and Live Studio display the backend's per-viewer comment moderation reasons (repeat, flood, disruptive behavior, temporary reply cooldown, injection and safety). LIVE History has a Guardrail filter and breakdown, and includes server-derived prior-comment counts and cooldown deadlines in the timeline and JSON review. Cooldowns are only within the active session and do not issue TikTok moderation commands. Use Mock AI to rehearse duplicate/flood handling without provider calls; use Real AI to manually verify the tone of friendly banter and intentional-disruption classification.
