@@ -382,8 +382,8 @@ export function LiveStudioPage() {
               </div>
             ) : null}
             {connector && !preparing ? <ConnectorPanel session={snap.session} c={connector} notify={notify} /> : null}
-            <DirectorPanel key={snap.session._id} session={snap.session} events={snap.events} responses={snap.responses} enabled={!preparing && !!snap.state && !!snap.session.tiktokRoomId} notify={notify} />
-            <BroadcastAccessPanel key={snap.session._id} sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} preview={preparing ? { engine, speech: snap.state?.previewSpeech, streamReady: snap.connection === 'live' && !!snap.state } : undefined} />
+            <DirectorPanel key={'director:' + snap.session._id} session={snap.session} events={snap.events} responses={snap.responses} enabled={!preparing && !!snap.state && !!snap.session.tiktokRoomId} notify={notify} />
+            <BroadcastAccessPanel key={'broadcast:' + snap.session._id} sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} preview={preparing ? { engine, speech: snap.state?.previewSpeech, streamReady: snap.connection === 'live' && !!snap.state } : undefined} />
             {!preparing ? <EventFeed events={snap.events} start={startedAt} origins={NO_ORIGINS} empty="Real TikTok events appear here once the connector is connected and viewers interact." /> : null}
           </>
         ) : (
