@@ -5,7 +5,7 @@
 // Playback: the broadcast output (#/output with the session's Broadcast URL, in TikTok LIVE
 // Studio or OBS) owns playback of live sessions through a backend lease: it plays the speech,
 // drives lip sync and acknowledges. This page is a muted monitor of the
-// same session: its preview mirrors what is on air (behavior, subtitles, lip sync from a silent
+// same session: its preview mirrors what is on air (behavior, lip sync from a silent
 // copy of the audio) and never acknowledges. Because it owns nothing, leaving or reloading this
 // page never interrupts the broadcast, and it rejoins a running live session on return.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -269,7 +269,7 @@ export function LiveStudioPage() {
   const canStart = !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && liveEnabled && !user.problem && !starting
   const startedAt = snap ? Date.parse(snap.session.liveStartedAt ?? snap.session.startedAt) : 0
   const stalled = !!current && current.status === 'ready' && !!current.readyAt && Date.now() - Date.parse(current.readyAt) > OUTPUT_STALL_MS
-  const display = outputQuery({ light, captions: true, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
+  const display = outputQuery({ light, captions: false, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
 
   return (
     <div className={'liveGrid' + (inspector && running ? ' withInspector' : '')}>
@@ -338,11 +338,6 @@ export function LiveStudioPage() {
           <div className="stageWell program" onPointerDown={() => live?.player.prime()}>
             <ProgramFrame aspect={aspect}>
               <RuntimeSlot />
-              {p?.subtitle ? (
-                <div className="caption" lang="th">
-                  {p.subtitle}
-                </div>
-              ) : null}
               <LoadingVeil
                 busy={!live || !look || !!starting}
                 title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}

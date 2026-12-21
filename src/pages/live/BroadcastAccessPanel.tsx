@@ -314,7 +314,7 @@ function PreviewControls({ sessionId, connected, engine, speech, streamReady, no
       <button className="ghostBtn" disabled={blocked || engine !== 'ai'} onClick={() => void test()}>
         {busy === 'speech' || testing ? 'Testing speech…' : 'Test speech'}
       </button>
-      {engine === 'mock' ? <p className="note">Mock AI has no TTS. Prepare with Real AI to test audio and lip sync.</p> : <p className="note">2. Check the audio, captions and lip sync in the attached output. This uses the selected voice (one paid TTS call, no LLM).</p>}
+      {engine === 'mock' ? <p className="note">Mock AI has no TTS. Prepare with Real AI to test audio and lip sync.</p> : <p className="note">2. Check the audio and lip sync in the attached output. This uses the selected voice (one paid TTS call, no LLM).</p>}
       {speech?.status === 'completed' ? <p className="note" role="status">Test speech completed. Confirm that you heard it in TikTok LIVE Studio.</p> : null}
       {speech?.status === 'failed' || speech?.status === 'cancelled' ? <p className="note warn" role="alert">Test speech {speech.status}{speech.error ? ': ' + speech.error.replaceAll('_', ' ') : ''}. Check the attached output and try again.</p> : null}
       {testing ? <p className="note" role="status">Test speech: {waitingForSnapshot ? 'queued' : speech?.status}. Wait for playback to finish.</p> : null}

@@ -1,5 +1,5 @@
 // Broadcast output (#/output?session=…&token=…): the clean program for TikTok LIVE Studio (Link
-// source) or OBS (Browser Source). Scene, avatar, camera and subtitles only: no operator
+// source) or OBS (Browser Source). Scene, avatar, camera and speech: no operator
 // controls and no sign-in. It authenticates with the session's broadcast token (src/api/
 // broadcast.ts), never with the operator login, and follows exactly that session.
 //
@@ -240,7 +240,6 @@ function BroadcastProgram({ client, denied }: { client: BroadcastClient | null; 
   }, [name, role])
 
   const aspect = snap ? aspectOf(snap.session.configuration.aspectRatio, params.aspect) : params.aspect
-  const subtitle = params.captions && !denied ? snap?.playback.subtitle : null
   const standby = denied
     ? DENIED_TEXT[denied]
     : phase === 'ended'
@@ -255,11 +254,6 @@ function BroadcastProgram({ client, denied }: { client: BroadcastClient | null; 
     <div className="outputPage" onPointerDown={() => live?.player.prime()}>
       <ProgramFrame aspect={aspect} className="outputFrame">
         {denied ? null : <RuntimeSlot />}
-        {subtitle ? (
-          <div className="caption" lang="th">
-            {subtitle}
-          </div>
-        ) : null}
         {standby ? (
           <div className="outputStandby" role="status">
             <span>{standby}</span>

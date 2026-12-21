@@ -97,12 +97,18 @@ function counts(values: Iterable<string>) {
 
 export function indexHistory(events: readonly LiveEvent[], responses: readonly LiveResponse[]) {
   const eventsById = new Map(events.map((e) => [e._id, e]))
-  const responsesById = new Map(responses.map((r) => [r._id, r]))
+  const audienceResponses = responses.filter((r) => r.purpose !== 'preview')
+  const responsesById = new Map(audienceResponses.map((r) => [r._id, r]))
   const byTrigger = new Map<string, LiveResponse>()
   // A batch can contain many events. Each can be linked even if updating its responseId failed.
-  for (const r of responses) for (const id of r.triggerEventIds) if (!byTrigger.has(id)) byTrigger.set(id, r)
+  for (const r of audienceResponses) for (const id of r.triggerEventIds) if (!byTrigger.has(id)) byTrigger.set(id, r)
   const replyTo = (e: LiveEvent) => (e.responseId ? responsesById.get(e.responseId) : undefined) ?? byTrigger.get(e._id)
   return { eventsById, responsesById, replyTo }
+}
+
+/** An actual TikTok connection must have recorded its room ID; preparation alone is not LIVE. */
+export function isRecordedLiveSession(s: Session): boolean {
+  return s.mode === 'live' && s.eventSource === 'tiktok' && s.broadcastPhase !== 'preview' && !!s.tiktokRoomId
 }
 
 export function summarizeHistory(data: HistoryData) {
@@ -133,7 +139,6 @@ export function summarizeHistory(data: HistoryData) {
     speech: speech.length,
     completed: responses.filter((r) => r.status === 'completed').length,
     failed: responses.filter((r) => r.status === 'failed').length,
-    previewTests: data.responses.items.length - responses.length,
     latency: {
       commentToPlay: latencySummary(commentToPlay),
       receiptToCreate: latencySummary(timings.map((t) => t.receiptToCreate)),
@@ -155,7 +160,7 @@ export function summarizeHistory(data: HistoryData) {
 export type HistoryRow =
   | { kind: 'event'; id: string; at: string; event: LiveEvent }
   | { kind: 'response'; id: string; at: string; response: LiveResponse }
-export type HistoryFilter = 'conversation' | 'all' | 'comment' | 'response' | 'issues' | 'like' | 'gift' | 'join' | 'preview'
+export type HistoryFilter = 'conversation' | 'all' | 'comment' | 'response' | 'issues' | 'like' | 'gift' | 'join'
 
 export function eventText(e: LiveEvent): string {
   switch (e.type) {
@@ -170,7 +175,7 @@ export function eventText(e: LiveEvent): string {
 export function timeline(events: readonly LiveEvent[], responses: readonly LiveResponse[]): HistoryRow[] {
   const rows: HistoryRow[] = [
     ...events.map((event): HistoryRow => ({ kind: 'event', id: 'e:' + event._id, at: event.receivedAt, event })),
-    ...responses.map((response): HistoryRow => ({ kind: 'response', id: 'r:' + response._id, at: response.createdAt, response })),
+    ...responses.filter((r) => r.purpose !== 'preview').map((response): HistoryRow => ({ kind: 'response', id: 'r:' + response._id, at: response.createdAt, response })),
   ]
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id))
 }
@@ -186,9 +191,10 @@ export function matchesHistory(row: HistoryRow, filter: HistoryFilter, query = '
     searchable = [e.viewer.name, eventText(e), e.type, e.status, e.decision?.reason, e.decision?.mode, e.decision?.intent, e.responseId, e._id].join(' ')
   } else {
     const r = row.response
-    matches = r.purpose === 'preview' ? filter === 'preview' :
+    matches = r.purpose !== 'preview' && (
       filter === 'all' || filter === 'conversation' || filter === 'response' ||
       (filter === 'issues' && (r.status === 'failed' || r.status === 'cancelled'))
+    )
     searchable = [r.text, r.mode, r.status, r.intent, r.emotion, r.error, r._id].join(' ')
   }
   return matches && searchable.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
@@ -204,12 +210,12 @@ export function historyExport(data: HistoryData) {
   }
   return {
     version: 1,
-    note: 'Viewer identifiers replaced; comment and reply text may still contain names or personal information. Preview tests excluded from summary. Counts describe captured records, not TikTok analytics.',
+    note: 'Viewer identifiers replaced; comment and reply text may still contain names or personal information. Pre-LIVE test speech excluded from all records and metrics. Counts describe captured records, not TikTok analytics.',
     complete: data.events.complete && data.responses.complete,
     fetchedAt: data.fetchedAt,
     session: {
       id: s._id, character: s.characterSnapshot.name, mode: s.mode, engine: s.engine,
-      status: s.status, broadcastPhase: s.broadcastPhase, preparedAt: s.startedAt,
+      status: s.status, broadcastPhase: s.broadcastPhase, startedAt: s.liveStartedAt ?? s.startedAt,
       liveStartedAt: s.liveStartedAt, endedAt: s.endedAt,
       model: s.characterSnapshot.model, routerModel: s.characterSnapshot.routerModel,
       voice: { name: s.characterSnapshot.voice.name, provider: s.characterSnapshot.voice.provider, model: s.characterSnapshot.voice.model },
@@ -225,7 +231,7 @@ export function historyExport(data: HistoryData) {
       } : undefined,
       responseId: e.responseId,
     })),
-    responses: [...data.responses.items].reverse().map((r) => ({
+    responses: data.responses.items.filter((r) => r.purpose !== 'preview').reverse().map((r) => ({
       id: r._id, triggerEventIds: r.triggerEventIds, purpose: r.purpose ?? 'audience',
       mode: r.mode, intent: r.intent, emotion: r.emotion, status: r.status,
       text: r.text, error: r.error, createdAt: r.createdAt, readyAt: r.readyAt,

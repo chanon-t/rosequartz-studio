@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveEvent, LiveResponse, Session } from '../src/api/types.ts'
 import {
-  collectHistory, historyExport, indexHistory, latencySummary, matchesHistory,
+  collectHistory, historyExport, indexHistory, isRecordedLiveSession, latencySummary, matchesHistory,
   summarizeHistory, timeline, type HistoryData,
 } from '../src/live/history.ts'
 
 const ts = (second: number) => new Date(Date.UTC(2026, 11, 21, 8, 0, second)).toISOString()
 const session: Session = {
   _id: 's1', characterId: 'airina', mode: 'live', engine: 'ai', eventSource: 'tiktok',
-  broadcastPhase: 'live', status: 'ended', startedAt: ts(0), liveStartedAt: ts(4), endedAt: ts(30),
+  broadcastPhase: 'live', tiktokRoomId: '1234', status: 'ended', startedAt: ts(0), liveStartedAt: ts(4), endedAt: ts(30),
   configuration: { assetMode: 'registry', outfitId: 'model', sceneId: 'room', cameraPreset: 'medium', aspectRatio: '9:16', pose: 'sitting' },
   characterSnapshot: {
     name: 'Airina', avatarId: 'airina', model: 'test', routerModel: 'decision',
@@ -58,7 +58,6 @@ describe('recorded session review', () => {
     expect(s.comments).toBe(3)
     expect(s.delivered).toBe(2)
     expect(s.responses).toBe(1)
-    expect(s.previewTests).toBe(1)
     expect(s.viewers).toBe(1)
     expect(s.skippedCommentReasons).toEqual([{ name: 'irrelevant', count: 1 }])
     expect(s.latency.commentToPlay).toEqual({ count: 2, average: 6000, p95: 7000 })
@@ -68,10 +67,19 @@ describe('recorded session review', () => {
     expect(latencySummary([undefined, 10, 20, 30])).toEqual({ count: 3, average: 20, p95: 30 })
   })
 
-  it('separates preview tests, preserves chronological order and supports Thai search', () => {
+  it('hides simulations, previews and never-connected sessions; keeps connected mock-engine LIVE', () => {
+    expect(isRecordedLiveSession(session)).toBe(true)
+    expect(isRecordedLiveSession({ ...session, engine: 'mock' })).toBe(true)
+    expect(isRecordedLiveSession({ ...session, broadcastPhase: undefined })).toBe(true)
+    expect(isRecordedLiveSession({ ...session, broadcastPhase: 'preview' })).toBe(false)
+    expect(isRecordedLiveSession({ ...session, tiktokRoomId: undefined })).toBe(false)
+    expect(isRecordedLiveSession({ ...session, mode: 'test', eventSource: 'mock' })).toBe(false)
+  })
+
+  it('excludes preview tests, preserves chronological order and supports Thai search', () => {
     const rows = timeline(data.events.items, data.responses.items)
-    expect(rows.map((row) => row.id)).toEqual(['r:p1', 'e:e1', 'e:e2', 'r:r1', 'e:e3'])
-    expect(rows.filter((row) => matchesHistory(row, 'preview')).map((row) => row.id)).toEqual(['r:p1'])
+    expect(rows.map((row) => row.id)).toEqual(['e:e1', 'e:e2', 'r:r1', 'e:e3'])
+    expect(indexHistory(data.events.items, data.responses.items).responsesById.has('p1')).toBe(false)
     expect(rows.filter((row) => matchesHistory(row, 'conversation', 'สวัสดี')).length).toBe(4)
   })
 
@@ -79,6 +87,7 @@ describe('recorded session review', () => {
     const exported = historyExport(data)
     const json = JSON.stringify(exported)
     expect(exported.complete).toBe(true)
+    expect(exported.responses.map((r) => r.id)).toEqual(['r1'])
     expect(exported.events.every((e) => e.viewer === 'Viewer 1')).toBe(true)
     for (const hidden of ['private-viewer', 'Private Display Name', 'private instruction', 'private-voice', '/private-audio']) {
       expect(json.includes(hidden)).toBe(false)

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, errorMessage } from '../api/client.ts'
-import type { LiveEvent, LiveResponse, Session, SessionMode } from '../api/types.ts'
+import type { LiveEvent, LiveResponse, Session } from '../api/types.ts'
 import {
-  collectHistory, elapsed, eventText, historyExport, indexHistory, matchesHistory,
+  collectHistory, elapsed, eventText, historyExport, indexHistory, isRecordedLiveSession, matchesHistory,
   responseTimings, summarizeHistory, timeline, type HistoryData, type HistoryFilter, type HistoryRow,
 } from '../live/history.ts'
 import { Icon } from '../playground/Icon.tsx'
-import { clockText, PageHeader, Segmented } from '../ui/controls.tsx'
+import { clockText, PageHeader } from '../ui/controls.tsx'
 import { EVENT_ICON, EVENT_STATUS } from './live/EventFeed.tsx'
 
 const SESSION_LIMIT = 200
@@ -16,7 +16,6 @@ const fmtTime = (s?: string) => s ? new Date(s).toLocaleTimeString(undefined, { 
 const fmtMs = (n?: number) => n === undefined ? '—' : n < 1000 ? Math.round(n) + ' ms' : (n / 1000).toFixed(2) + ' s'
 const fmtNumber = (n: number) => n.toLocaleString()
 const startAt = (s: Session) => s.liveStartedAt ?? s.startedAt
-const sessionLabel = (s: Session) => s.broadcastPhase === 'preview' ? 'Preview only' : s.mode === 'live' ? 'TikTok LIVE' : 'Simulation'
 const duration = (s: Session) => {
   const ms = elapsed(startAt(s), s.endedAt)
   return ms === undefined ? '—' : clockText(ms)
@@ -26,7 +25,7 @@ const FILTERS: { id: HistoryFilter; name: string }[] = [
   { id: 'conversation', name: 'Conversation' }, { id: 'all', name: 'All live records' },
   { id: 'comment', name: 'Comments' }, { id: 'response', name: 'Responses' },
   { id: 'issues', name: 'Issues' }, { id: 'like', name: 'Likes' },
-  { id: 'gift', name: 'Gifts' }, { id: 'join', name: 'Joins / follows' }, { id: 'preview', name: 'Preview tests' },
+  { id: 'gift', name: 'Gifts' }, { id: 'join', name: 'Joins / follows' },
 ]
 
 function downloadReview(data: HistoryData) {
@@ -42,8 +41,7 @@ function downloadReview(data: HistoryData) {
 }
 
 export function LiveHistoryPage() {
-  const [mode, setMode] = useState<SessionMode>('live')
-  const [listing, setListing] = useState<{ mode: SessionMode; sessions: Session[] } | null>(null)
+  const [listing, setListing] = useState<{ sessions: Session[]; capped: boolean } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
@@ -52,42 +50,42 @@ export function LiveHistoryPage() {
     const ctrl = new AbortController()
     setListing(null)
     setError('')
-    api.sessions({ limit: SESSION_LIMIT, mode }, ctrl.signal).then((sessions) => {
+    api.sessions({ limit: SESSION_LIMIT, mode: 'live' }, ctrl.signal).then((records) => {
       if (ctrl.signal.aborted) return
-      setListing({ mode, sessions })
-      // Prefer the most recent ended/failed real broadcast instead of a cancelled preparation.
+      const sessions = records.filter(isRecordedLiveSession)
+      setListing({ sessions, capped: records.length === SESSION_LIMIT })
+      // Prefer the most recent ended/failed broadcast that actually connected to TikTok.
       setSelected((previous) => sessions.some((s) => s._id === previous) ? previous :
-        (sessions.find((s) => s.status !== 'active' && s.broadcastPhase !== 'preview') ?? sessions[0])?._id ?? null)
+        (sessions.find((s) => s.status !== 'active') ?? sessions[0])?._id ?? null)
     }).catch((e: unknown) => { if (!ctrl.signal.aborted) setError(errorMessage(e)) })
     return () => ctrl.abort()
-  }, [mode, reload])
+  }, [reload])
 
-  const sessions = listing?.mode === mode ? listing.sessions : null
+  const sessions = listing?.sessions ?? null
   const chosen = sessions?.find((s) => s._id === selected)
   return (
     <div className="pageScroll historyPage">
-      <PageHeader title="LIVE History" subtitle="Review recorded audience events, character replies and playback performance.">
+      <PageHeader title="LIVE History" subtitle="Review real TikTok LIVE sessions, audience events and character replies.">
         <button className="ghostBtn" onClick={() => setReload((n) => n + 1)}><Icon name="reset" /> Refresh</button>
       </PageHeader>
       <div className="historyLayout">
         <aside className="historySessions">
           <div className="historySidebarHead">
-            <h3>Sessions</h3>
-            <Segmented<SessionMode> label="Session source" value={mode} options={[{ id: 'live', label: 'TikTok LIVE' }, { id: 'test', label: 'Simulation' }]} onChange={setMode} small />
+            <h3>TikTok LIVE sessions</h3>
           </div>
           {error ? <p className="historyError" role="alert">{error}</p> : !sessions ? <p className="historyEmpty" role="status">Loading sessions…</p> :
-            !sessions.length ? <p className="historyEmpty">No recorded sessions yet.</p> :
+            !sessions.length ? <p className="historyEmpty">No connected TikTok LIVE sessions yet.</p> :
               <ul className="historySessionList">
                 {sessions.map((s) => <li key={s._id}>
                   <button className="historySession" aria-pressed={selected === s._id} onClick={() => setSelected(s._id)}>
                     <span className="historySessionName"><b>{s.characterSnapshot.name}</b><span className={'historyBadge ' + statusClass(s.status)}>{s.status}</span></span>
                     <small>{fmtDate(startAt(s))}</small>
-                    <span className="historySessionMeta">{sessionLabel(s)} · {s.engine === 'ai' ? 'Real AI' : 'Mock'}<span>{duration(s)}</span></span>
+                    <span className="historySessionMeta">TikTok LIVE · {s.engine === 'ai' ? 'Real AI' : 'Mock'}<span>{duration(s)}</span></span>
                     {s.tiktokUsername ? <small>@{s.tiktokUsername}</small> : null}
                   </button>
                 </li>)}
               </ul>}
-          {sessions?.length === SESSION_LIMIT ? <p className="historyEmpty">Showing the latest {SESSION_LIMIT} sessions.</p> : null}
+          {listing?.capped ? <p className="historyEmpty">Showing connected broadcasts among the latest {SESSION_LIMIT} LIVE-mode sessions.</p> : null}
         </aside>
         <section className="historyDetail" aria-label="Session review">
           {chosen ? <SessionHistory key={chosen._id + ':' + reload} id={chosen._id} /> :
@@ -110,7 +108,9 @@ function SessionHistory({ id }: { id: string }) {
       collectHistory((limit, before) => api.events(id, limit, before, signal), signal, undefined, (events) => setProgress((p) => ({ ...p, events }))),
       collectHistory((limit, before) => api.responses(id, limit, before, signal), signal, undefined, (responses) => setProgress((p) => ({ ...p, responses }))),
     ]).then(([session, events, responses]) => {
-      if (!signal.aborted) setData({ session, events, responses, fetchedAt: new Date().toISOString() })
+      if (signal.aborted) return
+      if (!isRecordedLiveSession(session)) throw new Error('This session did not connect to TikTok.')
+      setData({ session, events, responses, fetchedAt: new Date().toISOString() })
     }).catch((e: unknown) => {
       if (signal.aborted) return
       setError(errorMessage(e))
@@ -137,7 +137,7 @@ function HistoryReview({ data }: { data: HistoryData }) {
   const summary = useMemo(() => summarizeHistory(data), [data])
   const index = useMemo(() => indexHistory(data.events.items, data.responses.items), [data])
   const rows = useMemo(() => timeline(data.events.items, data.responses.items), [data])
-  const [filter, setFilter] = useState<HistoryFilter>(s.broadcastPhase === 'preview' ? 'preview' : 'conversation')
+  const [filter, setFilter] = useState<HistoryFilter>('conversation')
   const [search, setSearch] = useState('')
   const [newest, setNewest] = useState(false)
   const [page, setPage] = useState(0)
@@ -151,7 +151,7 @@ function HistoryReview({ data }: { data: HistoryData }) {
   const full = data.events.complete && data.responses.complete
   const percentage = summary.comments ? Math.round(summary.delivered / summary.comments * 100) + '%' : '—'
   const jump = (r: LiveResponse) => {
-    setFilter(r.purpose === 'preview' ? 'preview' : 'response')
+    setFilter('response')
     setSearch(r._id)
     setPage(0)
   }
@@ -169,7 +169,7 @@ function HistoryReview({ data }: { data: HistoryData }) {
     <>
       <div className="historyReviewHead">
         <div>
-          <div className="historyTitle"><h2>{s.characterSnapshot.name} · {sessionLabel(s)}</h2><span className={'historyBadge ' + statusClass(s.status)}>{s.status}</span></div>
+          <div className="historyTitle"><h2>{s.characterSnapshot.name} · TikTok LIVE</h2><span className={'historyBadge ' + statusClass(s.status)}>{s.status}</span></div>
           <p>{fmtDate(startAt(s))} {s.endedAt ? '→ ' + fmtTime(s.endedAt) : ''} · {duration(s)}{s.tiktokUsername ? ' · @' + s.tiktokUsername : ''}</p>
           <p className="historyConfig">{s.engine === 'ai' ? 'Real AI' : 'Mock AI'} · {s.characterSnapshot.voice.name} ({s.characterSnapshot.voice.provider}) · {s.characterSnapshot.model}</p>
         </div>
@@ -180,7 +180,6 @@ function HistoryReview({ data }: { data: HistoryData }) {
       </div>
       {!full ? <div className="notice warn" role="status"><Icon name="alert" /><div><b>Partial history</b><p>Only the latest records up to the safety limit were loaded. All metrics, filters and export describe the loaded records only.</p></div></div> : null}
       {s.status === 'active' ? <p className="historyCallout">Snapshot of an active session · Refresh for newer records.</p> : null}
-      {s.broadcastPhase === 'preview' ? <p className="historyCallout">This session never left preview. Test speech is available in the Preview tests filter.</p> : null}
       <section className="historyStats" aria-label="Session statistics">
         <Stat label="Captured events" value={fmtNumber(summary.events)} note={fmtNumber(summary.viewers) + ' distinct interacting viewers'} />
         <Stat label="Comments" value={fmtNumber(summary.comments)} note={fmtNumber(summary.delivered) + ' linked to completed speech'} />
@@ -189,7 +188,7 @@ function HistoryReview({ data }: { data: HistoryData }) {
         <Stat label="Likes received" value={fmtNumber(summary.likes)} note={fmtNumber(summary.gifts) + ' gift items received'} />
         <Stat label="Comment to speech · P95" value={fmtMs(summary.latency.commentToPlay.p95)} note={summary.latency.commentToPlay.count + ' measured comments'} />
       </section>
-      <p className="historyFootnote">Counts are from captured interaction records, not total TikTok viewers or official analytics. {summary.previewTests} pre-LIVE test{summary.previewTests === 1 ? '' : 's'} excluded.{s.engine === 'mock' ? ' Mock replies may be text-only.' : ''}</p>
+      <p className="historyFootnote">Counts are from captured interaction records, not total TikTok viewers or official analytics.{s.engine === 'mock' ? ' Mock replies may be text-only.' : ''}</p>
       <div className="historyDiagnostics">
         <section className="historyPanel">
           <h3>Response latency</h3>
@@ -249,7 +248,7 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
     <time title={fmtDate(row.at)}>{timestamp(row.at, base)}<small>{fmtTime(row.at)}</small></time>
     <span className={'historyGlyph ' + (r ? 'reply' : '')}><Icon name={e ? EVENT_ICON[e.type] : 'spark'} /></span>
     <div className="historyRowContent">
-      <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type ?? (r?.purpose === 'preview' ? 'Test speech' : r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
+      <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type ?? (r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
       <p className="historyUtterance">{e ? eventText(e) : r?.text ?? (r?.mode === 'react' ? 'Nonverbal reaction' : 'No speech text recorded')}</p>
       {e?.decision ? <p className="historyDecision"><b>Decision:</b> {e.decision.mode} · {e.decision.reason.replaceAll('_', ' ')} · {e.decision.intent} / {e.decision.emotion} · {e.decision.safe ? 'safe' : 'not approved'}</p> : null}
       {linked ? <div className="historyLinked"><span>{linked.mode === 'speak' ? 'Speech' : 'Reaction'} · {linked.status}{linked.text ? ' · ' + linked.text : ''}</span><button className="linkBtn" onClick={() => jump(linked)}>View response <Icon name="arrowRight" /></button></div> : e?.responseId ? <p className="note">Linked response not in loaded records.</p> : null}

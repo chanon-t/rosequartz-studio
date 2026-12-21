@@ -15,7 +15,7 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
 | **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
 | **LIVE History** (`#/history`) | Review stored sessions, events, decisions, response latency, audio and export |
-| **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera, subtitles and speech |
+| **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera and speech (no subtitle overlay) |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
@@ -153,7 +153,7 @@ Needs the backend's read-only TikTok connector (`TIKTOK_LIVE_ENABLED=true`; see 
    Live Studio remains a muted monitor. Avoid leaving **Open output** in a separate browser
    window when testing in TikTok: only one output owns audio. Wait for *Output connected*.
 3. **Test speech** (Real AI only, one paid TTS call per click; no LLM): play a fixed Thai
-   utterance using the session’s selected voice. Confirm the volume, lip sync and subtitles in
+   utterance using the session’s selected voice. Confirm the volume and lip sync in
    TikTok LIVE Studio. The test does not enter audience events, conversation history or live
    response counts. Mock AI allows a visual-only preview without paid calls. You can repeat
    the test after playback completes or fails.
@@ -178,12 +178,13 @@ active: anyone with it can watch the output.
 
 ## LIVE History
 
-Open **Broadcast → LIVE History** after a session ends. Select a TikTok LIVE or Simulation
-session, review captured events and comment coverage, linked speech and reactions, timing
-samples, errors, and the searchable timeline. Pre-LIVE test speech has its own filter and
-is excluded from the live summary. History reads the existing authenticated GET endpoints and
-pages by record ID; the latest 200 sessions per mode and up to 20,000 records per stream
-are supported, with explicit partial-history warnings. Refresh snapshots active sessions.
+Open **Broadcast → LIVE History** after a session ends. Only TikTok sessions with a recorded
+room ID (successfully connected) appear; simulation, preview-only and never-connected sessions
+are hidden. Review captured events and comment coverage, linked speech and reactions, timing
+samples, errors, and the searchable timeline. Pre-LIVE test speech is excluded from the
+timeline, metrics and JSON export. History reads the existing authenticated GET endpoints and
+pages by record ID; it filters the latest 200 LIVE-mode sessions and loads up to 20,000
+records per stream, with explicit partial-history warnings. Refresh snapshots active sessions.
 Counts describe captured interactions, not official TikTok audience or earnings analytics.
 Historical connector disconnect/reset events were not persisted, so the page cannot replay them.
 

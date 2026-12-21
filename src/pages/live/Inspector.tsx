@@ -37,7 +37,7 @@ export function Inspector({ snap, avatar, onClose }: { snap: LiveSnapshot; avata
       : p.stage === 'loading'
         ? 'Loading response audio…'
         : p.mode === 'text'
-          ? 'Subtitle only (no audio in this response)'
+          ? 'Text only (no audio in this response)'
           : p.mode === 'silent'
             ? 'Silent reaction'
             : 'Idle'

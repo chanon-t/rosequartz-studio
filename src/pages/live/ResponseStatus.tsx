@@ -9,7 +9,7 @@ export function ResponseStatus({ p, current, idle, waiting }: { p: PlaybackStatu
       {p?.responseId ? (
         <span>
           <b>{p.stage === 'loading' ? 'Preparing audio' : p.mode === 'silent' ? 'Reacting' : 'Speaking'}</b> · {p.intent} · {p.emotion}
-          {p.mode === 'text' ? <em> subtitle only</em> : p.mode === 'audio' ? <em> audio</em> : null}
+          {p.mode === 'text' ? <em> text only</em> : p.mode === 'audio' ? <em> audio</em> : null}
         </span>
       ) : current?.status === 'generating' ? (
         <span>
