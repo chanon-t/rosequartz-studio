@@ -51,7 +51,6 @@ export function LiveSimulationPage() {
   const [instruction, setInstruction] = useState('')
   const [problem, setProblem] = useState<Problem | null>(null)
   const [inspector, setInspector] = useState(false)
-  const [captions, setCaptions] = useState(true)
   const [autoRunning, setAutoRunning] = useState(false)
   const [avatar, setAvatar] = useState<AvatarStatus | null>(null)
   const [, setTick] = useState(0)
@@ -335,11 +334,6 @@ export function LiveSimulationPage() {
           <div className="stageWell program">
             <ProgramFrame aspect={aspect}>
               <ShowComposition show={running ? snap?.session.show : podcast.preview} aspect={aspect} />
-              {captions && p?.subtitle ? (
-                <div className="caption" lang="th">
-                  {p.subtitle}
-                </div>
-              ) : null}
               <LoadingVeil
                 busy={!live || !look || !!starting}
                 title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}
@@ -352,10 +346,6 @@ export function LiveSimulationPage() {
         <footer className="programFoot">
           <ResponseStatus p={p} current={current} idle={running ? ' · waiting for the audience' : ' · preview'} waiting={waiting} />
           <div className="programTools">
-            <label className="miniToggle">
-              <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />
-              Captions
-            </label>
             <Segmented label="Camera" small value={cameraId} onChange={(camera: string) => change({ camera })} options={cameras.map((c) => ({ id: c.id, label: c.label }))} />
           </div>
         </footer>

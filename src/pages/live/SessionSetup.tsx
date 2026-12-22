@@ -45,7 +45,7 @@ export function SessionSetup(p: {
         />
         {p.config.engine === 'mock' ? (
           <p className="note">
-            No-cost developer mode: deterministic backend decisions and text-only replies (subtitles, no audio).{tiktok ? ' Viewer events are real.' : ''}
+            No-cost developer mode: deterministic backend decisions and text-only replies (see Inspector; no audio).{tiktok ? ' Viewer events are real.' : ''}
           </p>
         ) : realAi ? (
           <p className="note warn">
