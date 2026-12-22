@@ -9,8 +9,10 @@ export interface BehaviorRequest {
   intent: BehaviorIntent
   emotion?: BehaviorEmotion
   intensity?: number
-  /** Play the prepared voice, or continue an active utterance. Speech intents only. */
+  /** Play the prepared voice, or continue an active utterance. */
   speak?: boolean
+  /** Only prepared narration may combine a normally silent gesture with speech. */
+  narration?: boolean
 }
 export type BehaviorPhase = 'idle' | 'gesture' | 'talking' | 'listening' | 'hold'
 export interface BehaviorState {
@@ -42,10 +44,15 @@ export const BEHAVIOR_PRESETS = {
 } satisfies Record<BehaviorIntent, { emotion: BehaviorEmotion; intensity: number; clip?: string }>
 
 const SPEECH = new Set<BehaviorIntent>(['greeting', 'talking', 'thankYou'])
+const NARRATION_GESTURES = new Set<BehaviorIntent>(['thinking', 'laugh', 'surprised'])
+const NARRATION_INTENSITY: Record<BehaviorEmotion, number> = {
+  neutral: 1, relaxed: .35, happy: .8, sad: .7, angry: .7, surprised: .8,
+}
 
 export class BehaviorController {
   private current: BehaviorState = { intent: 'idle', phase: 'idle', speaking: false }
   private elapsed = 0
+  private narrationExpression: { emotion: BehaviorEmotion; intensity: number } | null = null
   private voicePending = false
   private voiceOwned = false
   private startedVoice = false
@@ -82,7 +89,7 @@ export class BehaviorController {
   /** Latest visual intent wins. Speech-to-speech transitions keep the active voice. */
   run(request: BehaviorRequest): void {
     const { intent } = request
-    const wantsVoice = !!request.speak && SPEECH.has(intent) && this.ports.voiceLoaded()
+    const wantsVoice = !!request.speak && (SPEECH.has(intent) || (request.narration === true && NARRATION_GESTURES.has(intent))) && this.ports.voiceLoaded()
     const continueVoice = wantsVoice && this.voiceOwned && (this.voicePending || this.ports.voicePlaying())
     if (!continueVoice) {
       this.endVoice()
@@ -92,8 +99,11 @@ export class BehaviorController {
     this.active = true
     this.startedVoice = continueVoice
     const preset = BEHAVIOR_PRESETS[intent]
-    const intensity = Number.isFinite(request.intensity) ? Math.min(1, Math.max(0, request.intensity!)) : preset.intensity
-    this.ports.expression(request.emotion ?? preset.emotion, intensity, intent === 'thinking' ? [.16, .10] : [0, 0], intent !== 'thinking')
+    const emotion = request.emotion ?? preset.emotion
+    const intensity = Number.isFinite(request.intensity) ? Math.min(1, Math.max(0, request.intensity!))
+      : request.narration ? NARRATION_INTENSITY[emotion] : preset.intensity
+    this.narrationExpression = request.narration ? { emotion, intensity } : null
+    this.ports.expression(emotion, intensity, intent === 'thinking' ? [.16, .10] : [0, 0], intent !== 'thinking')
     this.publish({ intent })
     if ('clip' in preset) {
       this.ports.playClip(preset.clip, intent === 'talking')
@@ -130,6 +140,10 @@ export class BehaviorController {
         if (anim.playing) return
         if (this.current.intent === 'listening') this.phase('listening')
         else if (voice) {
+          if (this.narrationExpression && this.current.intent === 'thinking') {
+            const { emotion, intensity } = this.narrationExpression
+            this.ports.expression(emotion, intensity, [0, 0], true)
+          }
           this.ports.playClip('talking.rest', true)
           this.phase('talking')
         } else this.phase('hold')

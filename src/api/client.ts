@@ -168,6 +168,7 @@ export const api = {
 
   // Show library (operator only)
   stories: (signal?: AbortSignal) => json<Story[]>('/v1/shows/stories', { signal }),
+  validateStory: (input: unknown) => json<StoryInput>('/v1/shows/stories/validate', body('POST', input)),
   importStory: (input: StoryInput) => json<Story>('/v1/shows/stories', body('POST', input)),
   episodes: (signal?: AbortSignal) => json<PreparedEpisode[]>('/v1/shows/episodes', { signal }),
   prepareEpisode: (storyId: string, characterId: string, voiceId: string) =>

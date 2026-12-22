@@ -649,3 +649,5 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 .episodeAlert,.episodeNotice { padding:12px; border-radius:8px; background:#33213b; color:#f4dcfa; }
 .episodeAlert { background:#542834; color:#ffd3dc; }
 @media(max-width:900px) { .episodeGrid { grid-template-columns:1fr; } .episodePage { padding:12px; } }
+
+.episodePackage { display:grid; gap:8px; padding:12px; border:1px solid var(--hair); border-radius:10px; overflow-wrap:anywhere; }

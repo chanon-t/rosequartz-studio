@@ -81,9 +81,10 @@ describe('ResponsePlayback', () => {
 
   it('advances prepared narration only after natural audio end', async () => {
     const h = harness()
-    const clip = response('n1', { purpose: 'narration', audio: { mimeType: 'audio/wav', bytes: 4, url: '/v1/a' } })
+    const clip = response('n1', { purpose: 'narration', behavior: { intent: 'surprised', emotion: 'surprised', speak: true }, audio: { mimeType: 'audio/wav', bytes: 4, url: '/v1/a' } })
     h.playback.offer(clip)
     await h.flush()
+    expect(h.runs.at(-1)).toMatchObject({ intent: 'surprised', emotion: 'surprised', speak: true, narration: true })
     h.player.playing = true
     h.advance(100)
     h.player.playing = false

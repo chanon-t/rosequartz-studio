@@ -183,7 +183,7 @@ export class ResponsePlayback {
     this.subtitle = r.text ?? null
     this.subtitleUntil = Infinity
     // speak only with actual audio: subtitle-only speech must never play other audio.
-    this.ports.behavior.run({ intent: r.behavior.intent, emotion: r.behavior.emotion, speak: withAudio })
+    this.ports.behavior.run({ intent: r.behavior.intent, emotion: r.behavior.emotion, speak: withAudio, ...(r.purpose === 'narration' ? { narration: true } : {}) })
     // Silent behavior starts now; audio counts as playing once the browser really plays it.
     if (!withAudio) this.acknowledge(a, 'playing')
     this.ports.changed()

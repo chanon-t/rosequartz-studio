@@ -24,7 +24,8 @@
     "@pixiv/three-vrm-animation": "3.6.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "fflate": "0.8.4"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",

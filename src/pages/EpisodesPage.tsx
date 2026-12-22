@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, errorMessage } from '../api/client.ts'
+import { api, errorMessage } from '../api/client.ts'
 import type { AssetRef, PreparedEpisode, Story, StoryInput } from '../api/types.ts'
 import { navigate, setLeaveGuard } from '../app/router.ts'
 import { useSelection } from '../studio/useSelection.ts'
 import { studio } from '../studio/store.ts'
 import { PageHeader } from '../ui/controls.tsx'
+import { describeIllustration, uploadIllustration, type Illustration } from '../episodes/illustrations.ts'
+import { readEpisodePackage } from '../episodes/episodePackage.ts'
+import { BEHAVIOR_PRESETS } from '../engine/behavior/BehaviorController.ts'
 
 const EXAMPLE = JSON.stringify({
   title: 'ความทรงจำในวันวาน',
@@ -15,27 +18,6 @@ const EXAMPLE = JSON.stringify({
   ],
 }, null, 2)
 
-async function uploadIllustration(file: File, version: string): Promise<AssetRef> {
-  if (file.size < 1 || file.size > 10 * 1024 * 1024) throw Error('Illustrations must be 1 byte–10 MB: ' + file.name)
-  const match = /^([a-z0-9][a-z0-9-]{0,79})\.(png|jpg|jpeg|webp)$/i.exec(file.name)
-  if (!match) throw Error('Use asset-id.png, .jpg or .webp: ' + file.name)
-  const format = match[2]!.toLowerCase() === 'jpeg' ? 'jpg' : match[2]!.toLowerCase() as 'png' | 'jpg' | 'webp'
-  const ref = { assetId: match[1]!.toLowerCase(), version }
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
-  const sha256 = [...new Uint8Array(digest)].map((v) => v.toString(16).padStart(2, '0')).join('')
-  let record
-  try { record = await api.registerImage({ ...ref, name: ref.assetId, kind: 'texture', format, sha256, bytes: file.size }) }
-  catch (e) {
-    if (!(e instanceof ApiError && e.conflict)) throw e
-    record = await api.assetRecord(ref)
-  }
-  if ((record.sha256 && record.sha256 !== sha256) || (record.bytes && record.bytes !== file.size)) {
-    throw Error(ref.assetId + ' already exists with different bytes. Use a new version.')
-  }
-  if (record.status !== 'ready') await api.uploadImage(ref, file)
-  return ref
-}
-
 export function EpisodesPage() {
   const { catalog, sel } = useSelection()
   const [stories, setStories] = useState<Story[]>([])
@@ -43,6 +25,7 @@ export function EpisodesPage() {
   const [storyId, setStoryId] = useState('')
   const [episode, setEpisode] = useState<PreparedEpisode | null>(null)
   const [input, setInput] = useState(EXAMPLE)
+  const [episodePackage, setEpisodePackage] = useState<{ name: string; story: StoryInput; images: Illustration[] } | null>(null)
   const [images, setImages] = useState<File[]>([])
   const [imageVersion, setImageVersion] = useState('v1')
   const [imageRefs, setImageRefs] = useState<AssetRef[]>([])
@@ -96,12 +79,43 @@ export function EpisodesPage() {
     await refresh()
     setNotice('Story imported. Choose a voice to prepare the episode.')
   })
+  const inspectPackage = (file: File) => run('Checking episode ZIP…', async () => {
+    setEpisodePackage(null)
+    const mapped = await readEpisodePackage(file)
+    // Validate with the very same backend schema as JSON import before creating assets.
+    const validated = await api.validateStory(mapped.input)
+    if (!stop.current) setEpisodePackage({ name: file.name, story: validated, images: mapped.illustrations })
+  })
+  const importPackage = () => run('Importing episode package…', async () => {
+    if (!episodePackage) return
+    // Pre-existing registry refs (not included in the archive) must already be ready.
+    const packed = new Set(episodePackage.images.map((image) => image.ref.assetId + '@' + image.ref.version))
+    for (const segment of episodePackage.story.segments) {
+      const ref = segment.imageRef
+      if (!ref || packed.has(ref.assetId + '@' + ref.version)) continue
+      if (stop.current) return
+      const asset = await api.assetRecord(ref)
+      if (asset.status !== 'ready' || (asset.kind !== 'texture' && asset.kind !== 'thumbnail'))
+        throw Error('Existing illustration is not ready: ' + ref.assetId)
+    }
+    for (const [index, image] of episodePackage.images.entries()) {
+      if (stop.current) return
+      setBusy(`Uploading illustration ${index + 1}/${episodePackage.images.length}: ${image.file.name}`)
+      await uploadIllustration(image)
+    }
+    if (stop.current) return
+    setBusy('Importing story…')
+    const imported = await api.importStory(episodePackage.story)
+    setStoryId(imported._id); setEpisode(null); setAudio(null); setEpisodePackage(null)
+    await refresh()
+    setNotice('Episode package imported. Choose a voice to prepare narration.')
+  })
   const uploadImages = () => run('Uploading illustrations…', async () => {
     const result: AssetRef[] = []
     for (const file of images) {
       if (stop.current) break
       setBusy('Uploading ' + file.name)
-      result.push(await uploadIllustration(file, imageVersion))
+      result.push(await uploadIllustration(await describeIllustration(file, imageVersion)))
       setImageRefs((items) => [...items.filter((r) => !result.some((x) => x.assetId === r.assetId && x.version === r.version)), ...result])
     }
     setNotice('Use the image references in your story JSON, then import your story.')
@@ -146,7 +160,25 @@ export function EpisodesPage() {
               <span className="choiceText"><b>{s.title}</b><small>{s.segments.length} segments · {s.language}</small></span>
             </button>)}
           </div>
-          <h3>Import story JSON</h3>
+          <h3>Import episode package</h3>
+          <p className="note">One ZIP containing episode.json and an optional images/ folder. Illustration references are resolved automatically.</p>
+          <input aria-label="Episode ZIP" type="file" accept=".zip,application/zip" disabled={!!busy} onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) void inspectPackage(file)
+            e.target.value = ''
+          }} />
+          {episodePackage && <div className="episodePackage">
+            <b>{episodePackage.story.title}</b>
+            <small>{episodePackage.name} · {episodePackage.story.segments.length} segments · {episodePackage.images.length} unique illustrations</small>
+            <p className="note">Validated. No assets uploaded yet. Existing identical images are reused.</p>
+            <div className="episodeActions">
+              <button className="primaryBtn" disabled={!!busy} onClick={() => void importPackage()}>Import package</button>
+              <button className="ghostBtn" disabled={!!busy} onClick={() => setEpisodePackage(null)}>Clear</button>
+            </div>
+          </div>}
+          {busy && <p role="status" className="episodeNotice">{busy}</p>}
+          <details className="episodeImages">
+          <summary>Import story JSON manually</summary>
           <input type="file" accept=".json,application/json" disabled={!!busy} onChange={async (e) => {
             const file = e.target.files?.[0]
             if (file) setInput(await file.text())
@@ -155,6 +187,7 @@ export function EpisodesPage() {
           <textarea className="episodeJson" aria-label="Story JSON" spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)} disabled={!!busy} />
           <button className="primaryBtn" disabled={!!busy} onClick={() => void importStory()}>Import story</button>
           <p className="note">Optional summary, keyFacts and recap fields improve AI memory. They are never spoken by TTS.</p>
+          </details>
           <details className="episodeImages">
             <summary>Upload illustrations (optional)</summary>
             <p>Choose PNG, JPEG or WebP files named by asset ID (e.g. memory-01.webp). An image version is immutable.</p>
@@ -197,13 +230,13 @@ export function EpisodesPage() {
               </div>
               <p className="note">Missing clips use the cache where possible; otherwise TTS is a paid call. Regenerate explicitly creates a new immutable recording.</p>
             </div>}
-            {busy && <p role="status" className="episodeNotice">{busy}</p>}
             <div className="episodeSegments">
               {(episode?.segments ?? story.segments).map((segment, index) => {
                 const prepared = episode?.segments.find((v) => v.id === segment.id)?.audio
                 return <article key={segment.id} className="episodeSegment">
                   <div className="segmentHeading"><span className="segmentIndex">{String(index + 1).padStart(2, '0')}</span><strong>{segment.topic}</strong><small className={prepared ? 'episodeReady' : ''}>{prepared ? 'Ready' : 'Pending'}{prepared?.durationMs ? ' · ' + (prepared.durationMs / 1000).toFixed(1) + 's' : ''}</small></div>
                   <p lang="th">{segment.text}</p>
+                  <small>Acting: {segment.emotion ?? BEHAVIOR_PRESETS[segment.intent ?? 'talking'].emotion} · {segment.intent ?? 'talking'}</small>
                   {(segment.summary || segment.keyFacts?.length || segment.recap) ? <details>
                     <summary>Story memory</summary>
                     {segment.summary && <p><b>Summary:</b> {segment.summary}</p>}

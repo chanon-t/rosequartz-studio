@@ -418,6 +418,7 @@ export interface ShowSelection {
   episodeId: string
   layout: PodcastLayout
 }
+export type NarrationIntent = 'talking' | 'greeting' | 'thankYou' | 'thinking' | 'laugh' | 'surprised'
 export interface StorySegment {
   id: string
   topic: string
@@ -425,6 +426,8 @@ export interface StorySegment {
   summary?: string
   keyFacts?: string[]
   recap?: string
+  emotion?: Emotion
+  intent?: NarrationIntent
   imageRef?: AssetRef
   imageDescription?: string
   allowInteractionAfter?: boolean
@@ -466,6 +469,8 @@ export interface ShowState {
   error?: string
 }
 export interface RegisteredAsset extends AssetRef {
+  kind: 'avatar' | 'scene' | 'animation' | 'prop' | 'texture' | 'thumbnail'
+  format: 'vrm' | 'glb' | 'vrma' | 'json' | 'png' | 'jpg' | 'webp'
   status: 'pending' | 'ready'
   sha256?: string
   bytes?: number
