@@ -74,6 +74,12 @@ export class MotionController {
     this.ref.clear()
   }
 
+  /** Read-only reference to the already-composed normalized pose for additive emotes. */
+  get performanceContext() {
+    return { vrm: this.vrm, ref: this.ref as ReadonlyMap<BoneName, RefBone>,
+      posture: this.posture, outfit: this.outfit, idleActive: this.idleActive, player: this.player }
+  }
+
   get isEnabled(): boolean { return this.enabled }
   get isPaused(): boolean { return this.paused }
   /** Idle enabled or an animation active: the viewer runs the continuous pipeline. */

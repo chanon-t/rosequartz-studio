@@ -24,6 +24,7 @@ import { seatPreview } from './motion/seatPreview.ts'
 import { supportHands } from '../room/desk.ts'
 import { BUNDLED_ROOM, Lavender, type RoomSource } from '../room/Lavender.ts'
 import { SITTING, AT_DESK } from '../data/motions/seated.ts'
+import { DelightedLayer } from './animation/emotes/DelightedLayer.ts'
 import { MotionController } from './motion/MotionController.ts'
 import type { PlayOptions } from './animation/AnimationPlayer.ts'
 import type { AnimationState, ClipData } from './animation/types.ts'
@@ -99,6 +100,7 @@ export class Viewer {
 
   /** Procedural motion (Living Idle). Off by default: the static pipeline is used. */
   readonly motion = new MotionController()
+  private readonly delighted = new DelightedLayer()
 
   vrm: VRM | null = null
   rose = false
@@ -482,7 +484,7 @@ export class Viewer {
     const dt = this.lastNow ? Math.min(MAX_DT, Math.max(0, (now - this.lastNow) / 1000)) : 0
     this.lastNow = now
     this.behaviorUpdate?.(dt)
-    const live = this.motion.running
+    const live = this.motion.running || this.delighted.active
     if (this.wasLive && !live) this.endLive()
     this.wasLive = live
     // Runtime mouth layer (audio lip sync): its own timeline, independent of body motion.
@@ -493,8 +495,19 @@ export class Viewer {
 
     // 1–2. Procedural body/head motion and skeletal animation (relative to the reference pose).
     const manual = this.g[0] !== 0 || this.g[1] !== 0
-    if (live) this.motion.update(dt, this.comparing || this.track || manual ? 'locked' : 'free')
+    if (this.motion.running) this.motion.update(dt, this.comparing || this.track || manual ? 'locked' : 'free')
+    else if (this.delighted.active) this.motion.restorePose()
     if(this.motion.posture===AT_DESK && this.room?.root.visible) supportHands(this.vrm)
+    const wasDelighted = this.delighted.active
+    if (this.rose && !this.comparing) {
+      this.delighted.update(dt, this.motion.player.state(), this.motion.performanceContext,
+        this.motion.posture === AT_DESK, speaking)
+    } else this.delighted.reset()
+    if (wasDelighted && !this.delighted.active) {
+      if (this.motion.running) this.motion.applyPose()
+      else this.motion.restorePose()
+      if (this.motion.posture===AT_DESK && this.room?.root.visible) supportHands(this.vrm)
+    }
     this.emitAnimation(now)
 
     // 5. Blink timing (seeded while Living Idle runs, original timing otherwise).
@@ -535,6 +548,7 @@ export class Viewer {
           .sub(this.vrm.humanoid.getRawBoneNode('head')!.getWorldPosition(this.headPos).add(new V(0, 0.055, 0)))
         g = [clamp(Math.atan2(d.x, d.z) / 0.94, -1, 1), clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)) / 0.84, -1, 1)]
       }
+      const still = g
       if (live && !this.comparing) {
         const f = this.motion.frame
         const free = !this.track && !manual
@@ -548,6 +562,11 @@ export class Viewer {
       }
       let m = this.comparing ? {} : this.m
       let opening = this.opening
+      if (this.delighted.active && !this.comparing) {
+        m = this.delighted.expression(m)
+        g = this.delighted.gaze(g, still)
+        blink = Math.max(blink, this.delighted.lid)
+      }
       // 4b. Lip sync mouth on top of the expression (never stored; Compare stays neutral).
       if (speaking && !this.comparing) ({ weights: m, opening } = this.mouthLayer!.apply(m, this.rose))
       const b = this.comparing ? 0 : blink
@@ -607,12 +626,18 @@ export class Viewer {
   // ----- Skeletal animation (clips come from src/data/animations or VRMA imports) -----
 
   playAnimation(id: string, clip: ClipData, options?: PlayOptions): void {
+    if (id === 'story.delighted') this.delighted.restart()
     this.motion.player.play(id, clip, options)
     if (!this.wasLive) this.lastNow = 0
     this.dirty = true
   }
   stopAnimation(fade = true): void {
     this.motion.player.stop(fade)
+    if (!fade && this.delighted.active) {
+      this.delighted.reset()
+      if (this.motion.running) this.motion.applyPose()
+      else this.motion.restorePose()
+    }
     this.dirty = true
   }
   setAnimationPaused(on: boolean): void {
@@ -620,6 +645,7 @@ export class Viewer {
     this.dirty = true
   }
   seekAnimation(t: number): void {
+    this.delighted.restart()
     this.motion.player.seek(t)
     this.dirty = true
   }
@@ -629,6 +655,7 @@ export class Viewer {
 
   /** Stop any animation immediately and return to the reference pose (idle restarts if on). */
   resetPose(): void {
+    this.delighted.reset()
     this.motion.player.stop(false)
     this.motion.reset()
     this.vrm?.springBoneManager?.reset()

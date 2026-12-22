@@ -6,6 +6,7 @@ export const STORY_GESTURES = [
   { id: 'empathetic', label: 'Empathetic', emotion: 'relaxed' },
   { id: 'softChuckle', label: 'Soft chuckle', emotion: 'happy' },
   { id: 'curious', label: 'Curious', emotion: 'relaxed' },
+  { id: 'delighted', label: 'Delighted', emotion: 'happy' },
 ] as const
 
 export type StoryGesture = typeof STORY_GESTURES[number]['id']

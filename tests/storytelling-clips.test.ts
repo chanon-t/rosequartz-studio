@@ -7,6 +7,7 @@ import { STORY_GESTURES, storyClipId } from '../src/engine/behavior/storyGesture
 
 describe('storytelling clips', () => {
   for (const gesture of STORY_GESTURES) {
+    if (gesture.id === 'delighted') continue // tested with its additive performance layer
     it(gesture.id + ' is seated-safe and keeps hands at rest across outfits', async () => {
       const id = storyClipId(gesture.id)
       const entry = BUILT_IN_ANIMATIONS.find(item => item.meta.id === id)!
