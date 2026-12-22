@@ -10,8 +10,8 @@ const EXAMPLE = JSON.stringify({
   title: 'ความทรงจำในวันวาน',
   language: 'th',
   segments: [
-    { id: 'intro', topic: 'ความทรงจำ', text: 'เคยไหมคะ อยู่ดี ๆ เพลงเพลงหนึ่งก็ทำให้เรานึกถึงใครบางคน', allowInteractionAfter: true },
-    { id: 'chapter-01', topic: 'สิ่งที่เราคิดถึง', text: 'บางทีสิ่งที่เราคิดถึงอาจไม่ใช่ตัวเขา แต่อาจเป็นตัวเราเองในช่วงเวลานั้นค่ะ', allowInteractionAfter: true },
+    { id: 'intro', topic: 'ความทรงจำ', text: 'เคยไหมคะ อยู่ดี ๆ เพลงเพลงหนึ่งก็ทำให้เรานึกถึงใครบางคน', summary: 'เพลงอาจพาเรากลับไปนึกถึงใครบางคน', keyFacts: ['เสียงเพลงกับความทรงจำ'], allowInteractionAfter: true },
+    { id: 'chapter-01', topic: 'สิ่งที่เราคิดถึง', text: 'บางทีสิ่งที่เราคิดถึงอาจไม่ใช่ตัวเขา แต่อาจเป็นตัวเราเองในช่วงเวลานั้นค่ะ', summary: 'ความคิดถึงอาจเป็นความคิดถึงตัวเราในอดีต', keyFacts: ['ตัวเราในช่วงเวลานั้น'], recap: 'เพลงพาเรานึกถึงอดีต และบางครั้งเราอาจคิดถึงตัวเราในช่วงนั้นเอง', allowInteractionAfter: true },
   ],
 }, null, 2)
 
@@ -154,6 +154,7 @@ export function EpisodesPage() {
           }} />
           <textarea className="episodeJson" aria-label="Story JSON" spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)} disabled={!!busy} />
           <button className="primaryBtn" disabled={!!busy} onClick={() => void importStory()}>Import story</button>
+          <p className="note">Optional summary, keyFacts and recap fields improve AI memory. They are never spoken by TTS.</p>
           <details className="episodeImages">
             <summary>Upload illustrations (optional)</summary>
             <p>Choose PNG, JPEG or WebP files named by asset ID (e.g. memory-01.webp). An image version is immutable.</p>
@@ -203,6 +204,12 @@ export function EpisodesPage() {
                 return <article key={segment.id} className="episodeSegment">
                   <div className="segmentHeading"><span className="segmentIndex">{String(index + 1).padStart(2, '0')}</span><strong>{segment.topic}</strong><small className={prepared ? 'episodeReady' : ''}>{prepared ? 'Ready' : 'Pending'}{prepared?.durationMs ? ' · ' + (prepared.durationMs / 1000).toFixed(1) + 's' : ''}</small></div>
                   <p lang="th">{segment.text}</p>
+                  {(segment.summary || segment.keyFacts?.length || segment.recap) ? <details>
+                    <summary>Story memory</summary>
+                    {segment.summary && <p><b>Summary:</b> {segment.summary}</p>}
+                    {!!segment.keyFacts?.length && <p><b>Key facts:</b> {segment.keyFacts.join(' · ')}</p>}
+                    {segment.recap && <p><b>Recap:</b> {segment.recap}</p>}
+                  </details> : <small>No authored memory · uses narration excerpts</small>}
                   <small>{segment.imageRef ? segment.imageRef.assetId + '@' + segment.imageRef.version : 'No illustration'} · {segment.allowInteractionAfter === false ? 'Continue' : 'Interaction boundary'}</small>
                   {episode && <div className="episodeActions">
                     {prepared && <button className="ghostBtn small" disabled={!!busy} onClick={() => void preview(segment.id, prepared.url)}>Preview</button>}

@@ -3,7 +3,7 @@ import { api, errorMessage } from '../api/client.ts'
 import type { LiveEvent, LiveResponse, Session } from '../api/types.ts'
 import {
   collectHistory, elapsed, eventText, historyExport, indexHistory, isRecordedLiveSession, matchesHistory,
-  responseTimings, summarizeHistory, timeline, type HistoryData, type HistoryFilter, type HistoryRow,
+  podcastMemoryMetrics, responseTimings, summarizeHistory, timeline, type HistoryData, type HistoryFilter, type HistoryRow,
 } from '../live/history.ts'
 import { decisionConfidence, guardrailReason, isCooldownEvent, outputConfidence } from '../live/guardrail.ts'
 import { Icon } from '../playground/Icon.tsx'
@@ -262,6 +262,7 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
   const confidence = e ? decisionConfidence(e) : {}
   const score = (n: number | undefined) => n === undefined ? '—' : Math.round(n * 100) + '%'
   const outputSafety = r ? outputConfidence(r.metrics) : undefined
+  const memory = r ? podcastMemoryMetrics(r) : undefined
   const triggerEvents = r?.triggerEventIds.map((id) => eventsById.get(id)).filter((x): x is LiveEvent => !!x) ?? []
   return <li className={'historyTimelineRow ' + (r ? 'reply' : '')}>
     <time title={fmtDate(row.at)}>{timestamp(row.at, base)}<small>{fmtTime(row.at)}</small></time>
@@ -276,6 +277,7 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
       {linked ? <div className="historyLinked"><span>{linked.mode === 'speak' ? 'Speech' : 'Reaction'} · {linked.status}{linked.text ? ' · ' + linked.text : ''}</span><button className="linkBtn" onClick={() => jump(linked)}>View response <Icon name="arrowRight" /></button></div> : e?.responseId ? <p className="note">Linked response not in loaded records.</p> : null}
       {r ? <>
         {outputSafety !== undefined ? <p className="note">Output safety score {score(outputSafety)}</p> : null}
+        {memory && <p className="note">Story memory · {memory.scope} · {fmtNumber(memory.characters)} characters{memory.recalledSegmentIds.length ? ' · recalled ' + memory.recalledSegmentIds.join(', ') : ''}</p>}
         {typeof r.metrics?.liveInstructionRevision === 'number' ? <p className="note">Live instruction revision {r.metrics.liveInstructionRevision}</p> : null}
         <p className="historyDecision">{r.intent} / {r.emotion}{r.audio ? ' · Audio' : ' · No audio'}{r.error ? ' · ' + r.error.replaceAll('_', ' ') : ''}</p>
         {triggerEvents.length ? <p className="historyTriggers">For {triggerEvents.slice(0, 4).map((x) => x.viewer.name + ': ' + eventText(x)).join(' · ')}{triggerEvents.length > 4 ? ' +' + (triggerEvents.length - 4) + ' more' : ''}{triggerEvents.length < r.triggerEventIds.length ? ' · Additional events not loaded' : ''}</p> : r.triggerEventIds.length ? <p className="note">{r.triggerEventIds.length} triggering events not in loaded records.</p> : null}

@@ -156,3 +156,10 @@ it('exports only relevant decision probability scores when providers return them
   expect(review.events[0]?.decision?.respondProbability).toBeUndefined()
   expect(JSON.stringify(review)).not.toContain('not exported')
 })
+
+it('exports podcast memory scope and recalled IDs without copying the prompt', () => {
+  const memoryReply: LiveResponse = { ...r, metrics: { podcastMemory: { scope: 'recall', characters: 1730, recalledSegmentIds: ['segment-2'], context: 'PRIVATE_NARRATION_CONTEXT' } } }
+  const exported = historyExport({ ...data, responses: { items: [memoryReply], complete: true } })
+  expect(exported.responses[0]?.podcastMemory).toEqual({ scope: 'recall', characters: 1730, recalledSegmentIds: ['segment-2'] })
+  expect(JSON.stringify(exported)).not.toContain('PRIVATE_NARRATION_CONTEXT')
+})

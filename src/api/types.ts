@@ -210,6 +210,8 @@ export interface Session {
 export type Intent = 'idle' | 'greeting' | 'talking' | 'listening' | 'thinking' | 'laugh' | 'thankYou' | 'surprised'
 export type Emotion = 'neutral' | 'happy' | 'relaxed' | 'angry' | 'sad' | 'surprised'
 
+export type ShowMemoryScope = 'none' | 'overview' | 'recent' | 'recall'
+
 export interface Decision {
   mode: 'speak' | 'react' | 'ignore' | 'defer'
   intent: Intent
@@ -218,6 +220,7 @@ export interface Decision {
   reason: string
   safe: boolean
   metrics?: unknown
+  showMemoryScope?: ShowMemoryScope
 }
 
 export type EventType = 'join' | 'comment' | 'like' | 'gift' | 'follow'
@@ -419,6 +422,9 @@ export interface StorySegment {
   id: string
   topic: string
   text: string
+  summary?: string
+  keyFacts?: string[]
+  recap?: string
   imageRef?: AssetRef
   imageDescription?: string
   allowInteractionAfter?: boolean

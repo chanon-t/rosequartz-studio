@@ -66,6 +66,18 @@ function providerLatency(v: unknown): number | undefined {
   return number(record(v)?.latencyMs)
 }
 
+/** Only export bounded diagnostic metadata, never the private context itself. */
+export function podcastMemoryMetrics(r: LiveResponse) {
+  const value = record(r.metrics?.podcastMemory)
+  const scope = value?.scope
+  if (scope !== 'none' && scope !== 'overview' && scope !== 'recent' && scope !== 'recall') return undefined
+  const characters = number(value?.characters)
+  if (characters === undefined) return undefined
+  const recalledSegmentIds = Array.isArray(value?.recalledSegmentIds)
+    ? value.recalledSegmentIds.filter((id): id is string => typeof id === 'string').slice(0, 2) : []
+  return { scope, characters, recalledSegmentIds }
+}
+
 export function responseTimings(r: LiveResponse) {
   const m = r.metrics
   return {
@@ -244,6 +256,7 @@ export function historyExport(data: HistoryData) {
         mode: e.decision.mode, reason: e.decision.reason, intent: e.decision.intent,
         emotion: e.decision.emotion, priority: e.decision.priority, safe: e.decision.safe,
         latencyMs: providerLatency(e.decision.metrics),
+        showMemoryScope: e.decision.showMemoryScope,
         ...decisionConfidence(e),
       } : undefined,
       responseId: e.responseId,
@@ -255,6 +268,7 @@ export function historyExport(data: HistoryData) {
       playedAt: r.playedAt, completedAt: r.completedAt,
       audio: r.audio ? { durationMs: r.audio.durationMs, bytes: r.audio.bytes } : null,
       timingsMs: responseTimings(r),
+      podcastMemory: podcastMemoryMetrics(r),
       outputSafetyProbability: outputConfidence(r.metrics),
       liveInstructionRevision: number(r.metrics?.liveInstructionRevision),
     })),
