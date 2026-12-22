@@ -79,12 +79,22 @@ describe('ResponsePlayback', () => {
   })
 
 
+  it('ignores narration gestures on audience replies', async () => {
+    const h = harness()
+    h.playback.offer(response('ordinary', {
+      behavior: { intent: 'talking', emotion: 'relaxed', gesture: 'reflective', speak: false },
+    }))
+    await h.flush()
+    expect(h.runs.at(-1)).toEqual({ intent: 'talking', emotion: 'relaxed', speak: false })
+    h.playback.dispose()
+  })
+
   it('advances prepared narration only after natural audio end', async () => {
     const h = harness()
-    const clip = response('n1', { purpose: 'narration', behavior: { intent: 'surprised', emotion: 'surprised', speak: true }, audio: { mimeType: 'audio/wav', bytes: 4, url: '/v1/a' } })
+    const clip = response('n1', { purpose: 'narration', behavior: { intent: 'surprised', emotion: 'surprised', gesture: 'gentleLean', speak: true }, audio: { mimeType: 'audio/wav', bytes: 4, url: '/v1/a' } })
     h.playback.offer(clip)
     await h.flush()
-    expect(h.runs.at(-1)).toMatchObject({ intent: 'surprised', emotion: 'surprised', speak: true, narration: true })
+    expect(h.runs.at(-1)).toMatchObject({ intent: 'surprised', emotion: 'surprised', gesture: 'gentleLean', speak: true, narration: true })
     h.player.playing = true
     h.advance(100)
     h.player.playing = false

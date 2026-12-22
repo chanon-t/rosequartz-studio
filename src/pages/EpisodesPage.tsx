@@ -7,6 +7,7 @@ import { studio } from '../studio/store.ts'
 import { PageHeader } from '../ui/controls.tsx'
 import { describeIllustration, uploadIllustration, type Illustration } from '../episodes/illustrations.ts'
 import { readEpisodePackage } from '../episodes/episodePackage.ts'
+import { storyGesture } from '../engine/behavior/storyGestures.ts'
 import { BEHAVIOR_PRESETS } from '../engine/behavior/BehaviorController.ts'
 
 const EXAMPLE = JSON.stringify({
@@ -14,7 +15,7 @@ const EXAMPLE = JSON.stringify({
   language: 'th',
   segments: [
     { id: 'intro', topic: 'ความทรงจำ', text: 'เคยไหมคะ อยู่ดี ๆ เพลงเพลงหนึ่งก็ทำให้เรานึกถึงใครบางคน', summary: 'เพลงอาจพาเรากลับไปนึกถึงใครบางคน', keyFacts: ['เสียงเพลงกับความทรงจำ'], allowInteractionAfter: true },
-    { id: 'chapter-01', topic: 'สิ่งที่เราคิดถึง', text: 'บางทีสิ่งที่เราคิดถึงอาจไม่ใช่ตัวเขา แต่อาจเป็นตัวเราเองในช่วงเวลานั้นค่ะ', summary: 'ความคิดถึงอาจเป็นความคิดถึงตัวเราในอดีต', keyFacts: ['ตัวเราในช่วงเวลานั้น'], recap: 'เพลงพาเรานึกถึงอดีต และบางครั้งเราอาจคิดถึงตัวเราในช่วงนั้นเอง', allowInteractionAfter: true },
+    { id: 'chapter-01', gesture: 'reflective', topic: 'สิ่งที่เราคิดถึง', text: 'บางทีสิ่งที่เราคิดถึงอาจไม่ใช่ตัวเขา แต่อาจเป็นตัวเราเองในช่วงเวลานั้นค่ะ', summary: 'ความคิดถึงอาจเป็นความคิดถึงตัวเราในอดีต', keyFacts: ['ตัวเราในช่วงเวลานั้น'], recap: 'เพลงพาเรานึกถึงอดีต และบางครั้งเราอาจคิดถึงตัวเราในช่วงนั้นเอง', allowInteractionAfter: true },
   ],
 }, null, 2)
 
@@ -236,7 +237,7 @@ export function EpisodesPage() {
                 return <article key={segment.id} className="episodeSegment">
                   <div className="segmentHeading"><span className="segmentIndex">{String(index + 1).padStart(2, '0')}</span><strong>{segment.topic}</strong><small className={prepared ? 'episodeReady' : ''}>{prepared ? 'Ready' : 'Pending'}{prepared?.durationMs ? ' · ' + (prepared.durationMs / 1000).toFixed(1) + 's' : ''}</small></div>
                   <p lang="th">{segment.text}</p>
-                  <small>Acting: {segment.emotion ?? BEHAVIOR_PRESETS[segment.intent ?? 'talking'].emotion} · {segment.intent ?? 'talking'}</small>
+                  <small>Acting: {segment.emotion ?? BEHAVIOR_PRESETS[segment.intent ?? 'talking'].emotion} · {storyGesture(segment.gesture)?.label ?? segment.intent ?? 'talking'}</small>
                   {(segment.summary || segment.keyFacts?.length || segment.recap) ? <details>
                     <summary>Story memory</summary>
                     {segment.summary && <p><b>Summary:</b> {segment.summary}</p>}

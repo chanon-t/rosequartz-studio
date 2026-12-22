@@ -1,3 +1,5 @@
+import type { StoryGesture } from '../engine/behavior/storyGestures.ts'
+
 // Types mirrored from the RoseQuartz backend (rosequartz-api: the Zod DTOs and interfaces under
 // src/modules/*). The backend is the source of truth; keep these in step with docs/api.md,
 // docs/assets.md and docs/tiktok.md.
@@ -280,7 +282,7 @@ export interface LiveResponse {
   mode: 'speak' | 'react'
   status: ResponseStatus
   error?: string
-  behavior: { intent: Intent; emotion: Emotion; speak: boolean }
+  behavior: { intent: Intent; emotion: Emotion; speak: boolean; gesture?: StoryGesture }
   /** `url` is API-relative (/v1/sessions/…/audio). */
   audio: { mimeType: string; bytes: number; durationMs?: number; url: string } | null
   metrics?: Record<string, unknown>
@@ -428,6 +430,7 @@ export interface StorySegment {
   recap?: string
   emotion?: Emotion
   intent?: NarrationIntent
+  gesture?: StoryGesture
   imageRef?: AssetRef
   imageDescription?: string
   allowInteractionAfter?: boolean

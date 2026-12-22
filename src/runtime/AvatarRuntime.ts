@@ -5,7 +5,7 @@ import { DEFAULT_OUTFIT, outfitById, outfitPath } from '../data/characters.ts'
 import { BUILT_IN_ANIMATIONS } from '../data/animations/index.ts'
 import { loadIdle } from '../data/motions/idle.ts'
 import { bundledSource } from '../engine/assets.ts'
-import { BEHAVIOR_PRESETS } from '../engine/behavior/BehaviorController.ts'
+import { BEHAVIOR_CLIP_IDS } from '../engine/behavior/BehaviorController.ts'
 import type { ClipData } from '../engine/animation/types.ts'
 import type { IdleConfig } from '../engine/motion/types.ts'
 import { keyFor } from '../engine/expressions.ts'
@@ -138,9 +138,8 @@ export class AvatarRuntime {
   /** Behavior Controller clips, loaded once and shared by every page. */
   behaviorClips(): Promise<BehaviorClips> {
     this.clips ??= (async () => {
-      const ids = [...new Set(Object.values(BEHAVIOR_PRESETS).flatMap((p) => ('clip' in p ? [p.clip] : [])))]
       const entries = await Promise.all(
-        ids.map(async (id) => {
+        BEHAVIOR_CLIP_IDS.map(async (id) => {
           const entry = BUILT_IN_ANIMATIONS.find((e) => e.meta.id === id && e.playable)
           if (!entry) throw Error('Missing behavior animation: ' + id)
           return [id, { clip: await entry.load(), fade: entry.meta.fade }] as const

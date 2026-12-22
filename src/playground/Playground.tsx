@@ -26,7 +26,7 @@ import type { IdleConfig } from '../engine/motion/types.ts'
 import { HelpContent } from './HelpContent.tsx'
 import { MotionPanel, type IdleState } from './MotionPanel.tsx'
 import { AnimationPanel } from './AnimationPanel.tsx'
-import { BehaviorController, BEHAVIOR_PRESETS, type BehaviorRequest } from '../engine/behavior/BehaviorController.ts'
+import { BehaviorController, BEHAVIOR_CLIP_IDS, type BehaviorRequest } from '../engine/behavior/BehaviorController.ts'
 import { BehaviorPanel } from './BehaviorPanel.tsx'
 import type { ClipData } from '../engine/animation/types.ts'
 import { LipSyncPanel } from './LipSyncPanel.tsx'
@@ -611,8 +611,7 @@ export function Playground() {
     if (!viewer || !audio) return
     let alive = true
     let controller: BehaviorController | null = null
-    const ids = [...new Set(Object.values(BEHAVIOR_PRESETS).flatMap(p => 'clip' in p ? [p.clip] : []))]
-    void Promise.all(ids.map(async id => {
+    void Promise.all(BEHAVIOR_CLIP_IDS.map(async id => {
       const entry = BUILT_IN_ANIMATIONS.find(e => e.meta.id === id && e.playable)
       if (!entry) throw Error('Missing behavior animation: ' + id)
       return [id, await entry.load(), entry.meta.fade] as const

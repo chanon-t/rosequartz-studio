@@ -2,6 +2,7 @@
 // All time advances through the existing Viewer frame loop.
 import type { ExpressionName, Gaze } from '../expressions.ts'
 import type { AnimationState } from '../animation/types.ts'
+import { STORY_GESTURES, storyClipId, storyGesture, type StoryGesture } from './storyGestures.ts'
 
 export type BehaviorIntent = 'idle' | 'greeting' | 'talking' | 'listening' | 'thinking' | 'laugh' | 'thankYou' | 'surprised'
 export type BehaviorEmotion = Extract<ExpressionName, 'neutral' | 'happy' | 'relaxed' | 'angry' | 'sad' | 'surprised'>
@@ -13,10 +14,13 @@ export interface BehaviorRequest {
   speak?: boolean
   /** Only prepared narration may combine a normally silent gesture with speech. */
   narration?: boolean
+  /** Optional one-shot motion for a prepared segment. */
+  gesture?: StoryGesture
 }
 export type BehaviorPhase = 'idle' | 'gesture' | 'talking' | 'listening' | 'hold'
 export interface BehaviorState {
   intent: BehaviorIntent
+  gesture?: StoryGesture
   phase: BehaviorPhase
   speaking: boolean
 }
@@ -43,6 +47,11 @@ export const BEHAVIOR_PRESETS = {
   surprised: { emotion: 'surprised', intensity: .8, clip: 'reaction.surprised' },
 } satisfies Record<BehaviorIntent, { emotion: BehaviorEmotion; intensity: number; clip?: string }>
 
+export const BEHAVIOR_CLIP_IDS = [
+  ...Object.values(BEHAVIOR_PRESETS).flatMap(p => 'clip' in p ? [p.clip] : []),
+  ...STORY_GESTURES.map(item => storyClipId(item.id)),
+]
+
 const SPEECH = new Set<BehaviorIntent>(['greeting', 'talking', 'thankYou'])
 const NARRATION_GESTURES = new Set<BehaviorIntent>(['thinking', 'laugh', 'surprised'])
 const NARRATION_INTENSITY: Record<BehaviorEmotion, number> = {
@@ -53,6 +62,7 @@ export class BehaviorController {
   private current: BehaviorState = { intent: 'idle', phase: 'idle', speaking: false }
   private elapsed = 0
   private narrationExpression: { emotion: BehaviorEmotion; intensity: number } | null = null
+  private settling = false
   private voicePending = false
   private voiceOwned = false
   private startedVoice = false
@@ -70,13 +80,13 @@ export class BehaviorController {
   }
   private publish(patch: Partial<BehaviorState>): void {
     const next = { ...this.current, ...patch }
-    if (next.intent === this.current.intent && next.phase === this.current.phase && next.speaking === this.current.speaking) return
+    if (next.intent === this.current.intent && next.gesture === this.current.gesture && next.phase === this.current.phase && next.speaking === this.current.speaking) return
     this.current = next
     for (const fn of this.listeners) fn(next)
   }
   private phase(phase: BehaviorPhase): void {
     this.elapsed = 0
-    this.publish({ phase })
+    this.publish(phase === 'gesture' ? { phase } : { phase, gesture: undefined })
   }
   private endVoice(): void {
     this.generation++
@@ -89,7 +99,8 @@ export class BehaviorController {
   /** Latest visual intent wins. Speech-to-speech transitions keep the active voice. */
   run(request: BehaviorRequest): void {
     const { intent } = request
-    const wantsVoice = !!request.speak && (SPEECH.has(intent) || (request.narration === true && NARRATION_GESTURES.has(intent))) && this.ports.voiceLoaded()
+    const canSpeak = SPEECH.has(intent) || (request.narration === true && NARRATION_GESTURES.has(intent))
+    const wantsVoice = !!request.speak && canSpeak && this.ports.voiceLoaded()
     const continueVoice = wantsVoice && this.voiceOwned && (this.voicePending || this.ports.voicePlaying())
     if (!continueVoice) {
       this.endVoice()
@@ -99,18 +110,35 @@ export class BehaviorController {
     this.active = true
     this.startedVoice = continueVoice
     const preset = BEHAVIOR_PRESETS[intent]
+    const gesture = request.narration && canSpeak ? storyGesture(request.gesture)?.id : undefined
     const emotion = request.emotion ?? preset.emotion
-    const intensity = Number.isFinite(request.intensity) ? Math.min(1, Math.max(0, request.intensity!))
+    const authored = Number.isFinite(request.intensity)
+    const intensity = authored ? Math.min(1, Math.max(0, request.intensity!))
+      : gesture && emotion === 'sad' ? .48
       : request.narration ? NARRATION_INTENSITY[emotion] : preset.intensity
+    this.settling = false
     this.narrationExpression = request.narration ? { emotion, intensity } : null
-    this.ports.expression(emotion, intensity, intent === 'thinking' ? [.16, .10] : [0, 0], intent !== 'thinking')
-    this.publish({ intent })
-    if ('clip' in preset) {
-      this.ports.playClip(preset.clip, intent === 'talking')
-      this.phase(intent === 'talking' ? 'talking' : 'gesture')
+    this.publish({ intent, gesture })
+    if (gesture) {
+      const lookDown = gesture === 'reflective'
+      // Use the authored emotion. A chuckle can briefly close smiling eyes,
+      // but the listener should see them again through the rest of the line.
+      const smiling = emotion === 'happy' && !authored
+      const peak = smiling ? (gesture === 'softChuckle' ? 1 : .45) : intensity
+      const rest = smiling ? .36 : intensity
+      this.narrationExpression = { emotion, intensity: rest }
+      this.ports.expression(emotion, peak, lookDown ? [.19, .36] : [0, 0], !lookDown)
+      this.ports.playClip(storyClipId(gesture), false)
+      this.phase('gesture')
     } else {
-      this.ports.stopClip()
-      this.phase('idle')
+      this.ports.expression(emotion, intensity, intent === 'thinking' ? [.16, .10] : [0, 0], intent !== 'thinking')
+      if ('clip' in preset) {
+        this.ports.playClip(preset.clip, intent === 'talking')
+        this.phase(intent === 'talking' ? 'talking' : 'gesture')
+      } else {
+        this.ports.stopClip()
+        this.phase('idle')
+      }
     }
     if (wantsVoice && !continueVoice) {
       const token = this.generation
@@ -136,18 +164,29 @@ export class BehaviorController {
     const voice = this.voiceOwned || this.voicePending
     const anim = this.ports.animation()
     switch (this.current.phase) {
-      case 'gesture':
+      case 'gesture': {
+        if (anim.paused) return
+        const { gesture } = this.current
+        const face = this.narrationExpression
+        // Follow the actual clip clock. Pauses and slow frames must not leave
+        // a delayed expression behind when a different behavior takes over.
+        if (gesture && face && !this.settling && (!anim.playing || anim.time >= anim.duration * .54)) {
+          this.settling = true
+          if (gesture === 'reflective' || face.emotion === 'happy') {
+            this.ports.expression(face.emotion, face.intensity, [0, 0], gesture !== 'reflective')
+          }
+        }
         if (anim.playing) return
+        if (face && (gesture === 'reflective' || (!gesture && this.current.intent === 'thinking' && voice))) {
+          this.ports.expression(face.emotion, face.intensity, [0, 0], true)
+        }
         if (this.current.intent === 'listening') this.phase('listening')
         else if (voice) {
-          if (this.narrationExpression && this.current.intent === 'thinking') {
-            const { emotion, intensity } = this.narrationExpression
-            this.ports.expression(emotion, intensity, [0, 0], true)
-          }
           this.ports.playClip('talking.rest', true)
           this.phase('talking')
         } else this.phase('hold')
         break
+      }
       case 'talking':
         if (!voice && this.elapsed >= .25) {
           // With no audio, the manual speaking demo lasts a few seconds.
@@ -168,6 +207,6 @@ export class BehaviorController {
     this.active = false
     this.endVoice()
     this.ports.stopClip()
-    this.publish({ intent: 'idle', phase: 'idle' })
+    this.publish({ intent: 'idle', phase: 'idle', gesture: undefined })
   }
 }

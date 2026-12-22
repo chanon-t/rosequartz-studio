@@ -56,3 +56,26 @@ models discards the transition snapshot and rebinds the current clip to the
 new model. This version has no physical collision solver, continuous
 outgoing clip playback during a crossfade, or layered additive clip stack.
 The artistic quality of transitions across all outfits still needs review.
+
+## Storytelling
+
+Try the five single gestures under Playground → Behavior → Storytelling.
+With voice enabled, selecting another storytelling gesture keeps the current
+utterance playing. The Animation tab exposes just the motion tracks for
+scrubbing. The Behavior tab adds expression, gaze and the return to Talking.
+
+An episode segment can set an optional `gesture` in addition to its `intent`
+and `emotion`. It replaces the opening movement once. The rest of the
+recording uses the same talking pose and lip sync. Ordinary viewer responses
+ignore these cues. With no gesture selected, playback is unchanged.
+
+| Gesture | Movement |
+| --- | --- |
+| `gentleLean` | Lean towards the listener to share a detail. |
+| `reflective` | Look down briefly, then reconnect as the head comes up. |
+| `empathetic` | Tilt and soften into a single nod. |
+| `softChuckle` | Two light pulses of diminishing size. Pair with happy for a short closed-eye smile. |
+| `curious` | Tip the head and lift the chin for a question. |
+
+Select just a few moments in an episode. Cues start with the audio segment,
+so place an important line at the start of its own segment for closer timing.
