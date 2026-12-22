@@ -6,6 +6,7 @@ import { RuntimeProvider } from '../runtime/RuntimeContext.tsx'
 import { studio, useStudio } from '../studio/store.ts'
 import { CharactersPage } from '../pages/CharactersPage.tsx'
 import { ScenesPage } from '../pages/ScenesPage.tsx'
+import { EpisodesPage } from '../pages/EpisodesPage.tsx'
 import { PlaygroundPage } from '../pages/PlaygroundPage.tsx'
 import { LiveSimulationPage } from '../pages/LiveSimulationPage.tsx'
 import { LiveStudioPage } from '../pages/LiveStudioPage.tsx'
@@ -29,6 +30,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Studio',
     items: [
       { id: 'characters', label: 'Characters', hint: 'Characters and outfits', icon: 'user' },
+      { id: 'episodes', label: 'Episodes', hint: 'Prepare podcast stories and voices', icon: 'monitor' },
       { id: 'scenes', label: 'Scenes', hint: 'Rooms, cameras and light', icon: 'sofa' },
       { id: 'playground', label: 'Playground', hint: 'Technical workspace', icon: 'flask' },
     ],
@@ -47,6 +49,8 @@ function Page({ route }: { route: Route }): ReactNode {
   switch (route) {
     case 'characters':
       return <CharactersPage />
+    case 'episodes':
+      return <EpisodesPage />
     case 'scenes':
       return <ScenesPage />
     case 'playground':

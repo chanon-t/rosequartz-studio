@@ -604,3 +604,48 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 .historyInstruction > div { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--hair); font-size: 13px; }
 .historyInstruction > div small { margin-left: 8px; color: var(--text-3); }
 .historyInstruction > div p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 5px; color: var(--text-2); }
+
+/* Show composition: fixed coordinates from shows/layouts.json. */
+.showComposition { container-type:size; position:absolute; inset:0; overflow:hidden; background:linear-gradient(145deg,#1c1828,#342942); }
+.showAvatar { position:absolute; inset:0; z-index:1; overflow:hidden; }
+.showComposition:not(.classic) .showAvatar #back { visibility:hidden; }
+.showImage { position:absolute; overflow:hidden; background:#302740; }
+.showComposition.framed .showImage { border-radius: 3%; box-shadow:0 0 0 1px #ffffff25,0 8px 20px #0005; }
+.showImage img { width:100%; height:100%; object-fit:cover; display:block; }
+.showImageFallback { width:100%; height:100%; background: radial-gradient(ellipse at 20% 40%,#756693,#211b31 80%); }
+.showTopic { position:absolute; z-index:2; top:3%; left:5%; right:5%; color:#fff; text-shadow:0 1px 6px #000; pointer-events:none; display:grid; gap:0; }
+.showTopic span { font-size:2.2cqh; font-weight:500; color:#e1d5f7; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.showTopic strong { font-size:3.3cqh; line-height:1.25; font-weight:650; text-wrap:balance; }
+.showComposition.fullscreen .showTopic { padding:2%; background:#171122b8; border-radius:8px; }
+.podcastControl { padding:14px; border:1px solid var(--hair); border-radius:12px; display:grid; gap:8px; margin:12px; }
+.podcastControl h3,.podcastControl p { margin:0; }
+.podcastControl progress { width:100%; accent-color:var(--accent); }
+
+.episodePage { padding:24px; overflow:auto; height:100%; color:var(--text); display:flex; flex-direction:column; gap:16px; }
+.episodeGrid { display:grid; grid-template-columns:minmax(280px, 360px) minmax(0,1fr); gap:16px; align-items:start; }
+.episodePanel { background:var(--panel,#1a1722); border:1px solid var(--hair); border-radius:14px; padding:18px; display:grid; gap:12px; min-width:0; }
+.episodePanel h2,.episodePanel h3,.episodePanel p { margin:0; }
+.episodePanel h2 { font-size:18px; } .episodePanel h3 { font-size:14px; }
+.episodeList { display:grid; gap:6px; max-height:260px; overflow:auto; }
+.episodeList .choice { text-align:left; }
+.episodeList .selected { border-color:var(--accent); }
+.episodeJson { width:100%; min-height:260px; resize:vertical; font:12px/1.5 monospace; background:#131018; color:var(--text); border:1px solid var(--hair); border-radius:8px; padding:10px; }
+.episodeImages { display:grid; font-size:13px; color:var(--text-2); }
+.episodeImages summary { cursor:pointer; margin:8px 0; }
+.episodeImages p,.episodeImages input,.episodeImages button,.episodeImages pre { margin:8px 0; max-width:100%; }
+.episodeImages pre { overflow:auto; }
+.episodeWorkHead,.episodeVoice,.episodeActions,.segmentHeading { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.episodeWorkHead { justify-content:space-between; }
+.episodeWorkHead p,.segmentHeading small,.episodeSegment small { color:var(--text-2); font-size:12px; }
+.episodeVoice .field { flex:1; min-width:150px; }
+.episodeProgress { background:#211b2b; border-radius:10px; padding:12px; display:grid; gap:8px; }
+.episodeProgress progress { width:100%; accent-color:var(--accent); }
+.episodeSegments { display:grid; gap:10px; }
+.episodeSegment { border:1px solid var(--hair); border-radius:10px; padding:14px; display:grid; gap:10px; }
+.segmentIndex { font-size:12px; color:var(--text-2); } .segmentHeading strong { flex:1; }
+.segmentHeading .episodeReady { color:#9bdbb4; }
+.episodeSegment p { line-height:1.65; white-space:pre-wrap; }
+.episodeSegment audio { width:100%; height:40px; }
+.episodeAlert,.episodeNotice { padding:12px; border-radius:8px; background:#33213b; color:#f4dcfa; }
+.episodeAlert { background:#542834; color:#ffd3dc; }
+@media(max-width:900px) { .episodeGrid { grid-template-columns:1fr; } .episodePage { padding:12px; } }

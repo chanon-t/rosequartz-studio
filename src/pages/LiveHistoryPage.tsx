@@ -185,7 +185,7 @@ function HistoryReview({ data }: { data: HistoryData }) {
         <Stat label="Captured events" value={fmtNumber(summary.events)} note={fmtNumber(summary.viewers) + ' distinct viewers · ' + summary.directorCommands + ' director commands (separate)'} />
         <Stat label="Comments" value={fmtNumber(summary.comments)} note={fmtNumber(summary.delivered) + ' linked to completed speech'} />
         <Stat label="Comment coverage" value={percentage} note="Completed speak responses / comments" />
-        <Stat label="Responses completed" value={fmtNumber(summary.completed) + ' / ' + fmtNumber(summary.responses)} note={fmtNumber(summary.failed) + ' failed · ' + fmtNumber(summary.speech) + ' speech'} />
+        <Stat label="Responses completed" value={fmtNumber(summary.completed) + ' / ' + fmtNumber(summary.responses)} note={fmtNumber(summary.failed) + ' failed · ' + fmtNumber(summary.speech) + ' speech' + (summary.narration.total ? ' · ' + summary.narration.completed + '/' + summary.narration.total + ' narration segments completed separately' : '')} />
         <Stat label="Likes received" value={fmtNumber(summary.likes)} note={fmtNumber(summary.gifts) + ' gift items received'} />
         <Stat label="Comment to speech · P95" value={fmtMs(summary.latency.commentToPlay.p95)} note={summary.latency.commentToPlay.count + ' measured comments'} />
       </section>
@@ -267,7 +267,7 @@ function TimelineItem({ row, base, character, linked, eventsById, jump, listen }
     <time title={fmtDate(row.at)}>{timestamp(row.at, base)}<small>{fmtTime(row.at)}</small></time>
     <span className={'historyGlyph ' + (r ? 'reply' : '')}><Icon name={e ? EVENT_ICON[e.type] : 'spark'} /></span>
     <div className="historyRowContent">
-      <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type === 'director_command' ? 'Director command' : e?.type ?? (r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
+      <div className="historyRowTop"><b>{e?.viewer.name ?? character}</b><span>{e?.type === 'director_command' ? 'Director command' : e?.type ?? (r?.purpose === 'narration' ? 'Prepared narration' : r?.mode === 'react' ? 'Reaction' : 'Speech')}</span><span className={'historyBadge ' + statusClass(status)}>{label}</span></div>
       <p className="historyUtterance">{e ? eventText(e) : r?.text ?? (r?.mode === 'react' ? 'Nonverbal reaction' : 'No speech text recorded')}</p>
       {e?.instructionRevision !== undefined ? <p className="note">Live instruction revision {e.instructionRevision}</p> : null}
       {e?.decision ? <p className="historyDecision"><b>Decision:</b> {e.decision.mode} · {guardrailReason(e) ?? e.decision.reason.replaceAll('_', ' ')} · {e.decision.intent} / {e.decision.emotion} · {e.decision.safe ? 'safe' : 'not approved'}</p> : null}

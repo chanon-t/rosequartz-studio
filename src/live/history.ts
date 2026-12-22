@@ -115,7 +115,8 @@ export function isRecordedLiveSession(s: Session): boolean {
 export function summarizeHistory(data: HistoryData) {
   const events = data.events.items.filter((e) => e.type !== 'director_command')
   const commands = data.events.items.filter((e) => e.type === 'director_command')
-  const responses = data.responses.items.filter((r) => r.purpose !== 'preview')
+  const responses = data.responses.items.filter((r) => r.purpose !== 'preview' && r.purpose !== 'narration')
+  const narration = data.responses.items.filter((r) => r.purpose === 'narration')
   const comments = events.filter((e) => e.type === 'comment')
   const guardrailEvents = events.filter(isGuardrailEvent)
   const cooldownEvents = comments.filter(isCooldownEvent)
@@ -145,6 +146,7 @@ export function summarizeHistory(data: HistoryData) {
     gifts: events.reduce((sum, e) => sum + (e.type === 'gift' ? e.payload.quantity : 0), 0),
     joins: events.filter((e) => e.type === 'join').length,
     follows: events.filter((e) => e.type === 'follow').length,
+    narration: { total: narration.length, completed: narration.filter((r) => r.status === 'completed').length, failed: narration.filter((r) => r.status === 'failed').length },
     responses: responses.length,
     speech: speech.length,
     completed: responses.filter((r) => r.status === 'completed').length,

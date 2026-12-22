@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from 'react'
+import { api, ApiError, errorMessage } from '../api/client.ts'
+import type { AssetRef, PreparedEpisode, Story, StoryInput } from '../api/types.ts'
+import { navigate, setLeaveGuard } from '../app/router.ts'
+import { useSelection } from '../studio/useSelection.ts'
+import { studio } from '../studio/store.ts'
+import { PageHeader } from '../ui/controls.tsx'
+
+const EXAMPLE = JSON.stringify({
+  title: 'ความทรงจำในวันวาน',
+  language: 'th',
+  segments: [
+    { id: 'intro', topic: 'ความทรงจำ', text: 'เคยไหมคะ อยู่ดี ๆ เพลงเพลงหนึ่งก็ทำให้เรานึกถึงใครบางคน', allowInteractionAfter: true },
+    { id: 'chapter-01', topic: 'สิ่งที่เราคิดถึง', text: 'บางทีสิ่งที่เราคิดถึงอาจไม่ใช่ตัวเขา แต่อาจเป็นตัวเราเองในช่วงเวลานั้นค่ะ', allowInteractionAfter: true },
+  ],
+}, null, 2)
+
+async function uploadIllustration(file: File, version: string): Promise<AssetRef> {
+  if (file.size < 1 || file.size > 10 * 1024 * 1024) throw Error('Illustrations must be 1 byte–10 MB: ' + file.name)
+  const match = /^([a-z0-9][a-z0-9-]{0,79})\.(png|jpg|jpeg|webp)$/i.exec(file.name)
+  if (!match) throw Error('Use asset-id.png, .jpg or .webp: ' + file.name)
+  const format = match[2]!.toLowerCase() === 'jpeg' ? 'jpg' : match[2]!.toLowerCase() as 'png' | 'jpg' | 'webp'
+  const ref = { assetId: match[1]!.toLowerCase(), version }
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  const sha256 = [...new Uint8Array(digest)].map((v) => v.toString(16).padStart(2, '0')).join('')
+  let record
+  try { record = await api.registerImage({ ...ref, name: ref.assetId, kind: 'texture', format, sha256, bytes: file.size }) }
+  catch (e) {
+    if (!(e instanceof ApiError && e.conflict)) throw e
+    record = await api.assetRecord(ref)
+  }
+  if ((record.sha256 && record.sha256 !== sha256) || (record.bytes && record.bytes !== file.size)) {
+    throw Error(ref.assetId + ' already exists with different bytes. Use a new version.')
+  }
+  if (record.status !== 'ready') await api.uploadImage(ref, file)
+  return ref
+}
+
+export function EpisodesPage() {
+  const { catalog, sel } = useSelection()
+  const [stories, setStories] = useState<Story[]>([])
+  const [episodes, setEpisodes] = useState<PreparedEpisode[]>([])
+  const [storyId, setStoryId] = useState('')
+  const [episode, setEpisode] = useState<PreparedEpisode | null>(null)
+  const [input, setInput] = useState(EXAMPLE)
+  const [images, setImages] = useState<File[]>([])
+  const [imageVersion, setImageVersion] = useState('v1')
+  const [imageRefs, setImageRefs] = useState<AssetRef[]>([])
+  const [characterId, setCharacterId] = useState('')
+  const [voiceId, setVoiceId] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [audio, setAudio] = useState<{ id: string; url: string } | null>(null)
+  const stop = useRef(false)
+  const working = useRef(false)
+
+  const characters = catalog.characters.filter((c) => c.status === 'active')
+  const character = characters.find((c) => c._id === characterId) ?? sel?.character ?? characters[0]
+  const voice = character?.voices.find((v) => v.id === voiceId) ?? character?.voices.find((v) => v.id === character.defaultVoiceId) ?? character?.voices[0]
+  const story = stories.find((s) => s._id === storyId)
+  const shownEpisodes = episodes.filter((e) => e.storyId === storyId)
+  const count = episode?.segments.filter((s) => s.audio).length ?? 0
+
+  const refresh = async (signal?: AbortSignal) => {
+    const [s, e] = await Promise.all([api.stories(signal), api.episodes(signal)])
+    if (signal?.aborted) return
+    setStories(s); setEpisodes(e)
+    setStoryId((current) => current || s[0]?._id || '')
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    stop.current = false
+    void refresh(controller.signal).catch((e) => { if (!controller.signal.aborted) setError(errorMessage(e)) })
+    setLeaveGuard(() => working.current ? 'Stop after the current operation and leave Episode Studio?' : null)
+    return () => { controller.abort(); stop.current = true; setLeaveGuard(null) }
+  }, [])
+  useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url) }, [audio])
+
+  const run = async (label: string, operation: () => Promise<void>) => {
+    if (working.current) return
+    working.current = true; stop.current = false
+    setError(''); setNotice(''); setBusy(label)
+    try { await operation() }
+    catch (e) { setError(errorMessage(e)) }
+    finally { working.current = false; setBusy('') }
+  }
+  const update = (ep: PreparedEpisode) => {
+    setEpisode(ep)
+    setEpisodes((items) => [ep, ...items.filter((e) => e._id !== ep._id)])
+  }
+  const importStory = () => run('Importing story…', async () => {
+    const parsed = JSON.parse(input) as StoryInput
+    const imported = await api.importStory(parsed)
+    setStoryId(imported._id); setEpisode(null)
+    await refresh()
+    setNotice('Story imported. Choose a voice to prepare the episode.')
+  })
+  const uploadImages = () => run('Uploading illustrations…', async () => {
+    const result: AssetRef[] = []
+    for (const file of images) {
+      if (stop.current) break
+      setBusy('Uploading ' + file.name)
+      result.push(await uploadIllustration(file, imageVersion))
+      setImageRefs((items) => [...items.filter((r) => !result.some((x) => x.assetId === r.assetId && x.version === r.version)), ...result])
+    }
+    setNotice('Use the image references in your story JSON, then import your story.')
+  })
+  const prepare = () => run('Preparing episode…', async () => {
+    if (!story || !character || !voice) return
+    update(await api.prepareEpisode(story._id, character._id, voice.id))
+  })
+  const generate = (ids: string[], regenerate: boolean) => run('Preparing audio…', async () => {
+    if (!episode) return
+    const episodeId = episode._id
+    for (let i = 0; i < ids.length; i++) {
+      if (stop.current) break
+      setBusy(`Preparing audio ${i + 1}/${ids.length}`)
+      update(await api.generateSegment(episodeId, ids[i]!, regenerate))
+    }
+    setNotice(stop.current ? 'Stopped after the current request. Progress was saved.' : 'Audio preparation complete.')
+  })
+  const preview = (id: string, url: string) => run('Loading preview…', async () => {
+    const blob = await api.episodeAudio(url)
+    if (!stop.current) setAudio({ id, url: URL.createObjectURL(blob) })
+  })
+  const useEpisode = (route: 'live' | 'studio') => {
+    if (!episode?.ready) return
+    studio.setSession({
+      characterId: episode.characterId, voiceId: episode.voice.id, outfitId: '',
+      sceneId: 'simple', camera: 'medium', show: { template: 'podcast', episodeId: episode._id, layout: 'framed' },
+    })
+    navigate(route)
+  }
+
+  return (
+    <div className="episodePage">
+      <PageHeader title="Episodes" subtitle="Import a story, prepare reusable narration and take it live." />
+      {error && <p className="episodeAlert" role="alert">{error}</p>}
+      {notice && <p className="episodeNotice" role="status">{notice}</p>}
+      <div className="episodeGrid">
+        <aside className="episodePanel">
+          <h2>Story library</h2>
+          <div className="episodeList">
+            {stories.map((s) => <button className={'choice ' + (storyId === s._id ? 'selected' : '')} aria-pressed={storyId === s._id} key={s._id} disabled={!!busy} onClick={() => { setStoryId(s._id); setEpisode(null); setAudio(null) }}>
+              <span className="choiceText"><b>{s.title}</b><small>{s.segments.length} segments · {s.language}</small></span>
+            </button>)}
+          </div>
+          <h3>Import story JSON</h3>
+          <input type="file" accept=".json,application/json" disabled={!!busy} onChange={async (e) => {
+            const file = e.target.files?.[0]
+            if (file) setInput(await file.text())
+            e.target.value = ''
+          }} />
+          <textarea className="episodeJson" aria-label="Story JSON" spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)} disabled={!!busy} />
+          <button className="primaryBtn" disabled={!!busy} onClick={() => void importStory()}>Import story</button>
+          <details className="episodeImages">
+            <summary>Upload illustrations (optional)</summary>
+            <p>Choose PNG, JPEG or WebP files named by asset ID (e.g. memory-01.webp). An image version is immutable.</p>
+            <label className="field">Version <input value={imageVersion} disabled={!!busy} onChange={(e) => setImageVersion(e.target.value)} /></label>
+            <input type="file" multiple accept=".png,.jpg,.jpeg,.webp" disabled={!!busy} onChange={(e) => setImages(Array.from(e.target.files ?? []))} />
+            <button className="ghostBtn" disabled={!!busy || !images.length} onClick={() => void uploadImages()}>Upload {images.length} images</button>
+            {!!imageRefs.length && <pre>{JSON.stringify(imageRefs, null, 2)}</pre>}
+            <small>Use <code>"imageRef": {"{ \"assetId\": \"memory-01\", \"version\": \"v1\" }"}</code> for each segment, or omit it.</small>
+          </details>
+        </aside>
+        <section className="episodePanel episodeWork">
+          {!story ? <p className="note">Import or select a story to begin.</p> : <>
+            <header className="episodeWorkHead">
+              <div><h2>{story.title}</h2><p>{story.segments.length} segments · {story.language}</p></div>
+              <button className="ghostBtn small" disabled={!!busy} onClick={() => {
+                setInput(JSON.stringify({ title: story.title, language: story.language, segments: story.segments }, null, 2)); setNotice('Edit the JSON and import it as a new story. Unchanged speech is reused from the cache.')
+              }}>Copy to editor</button>
+            </header>
+            <div className="episodeVoice">
+              <label className="field">Character<select value={character?._id ?? ''} disabled={!!busy} onChange={(e) => { setCharacterId(e.target.value); setVoiceId('') }}>
+                {characters.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+              </select></label>
+              <label className="field">Voice<select value={voice?.id ?? ''} disabled={!!busy} onChange={(e) => setVoiceId(e.target.value)}>
+                {character?.voices.map((v) => <option key={v.id} value={v.id}>{v.name} · {v.provider}</option>)}
+              </select></label>
+              <button className="primaryBtn" disabled={!!busy || !voice} onClick={() => void prepare()}>Prepare voice</button>
+            </div>
+            {shownEpisodes.length > 0 && <label className="field">Prepared versions
+              <select value={episode?._id ?? ''} disabled={!!busy} onChange={(e) => { setEpisode(shownEpisodes.find((ep) => ep._id === e.target.value) ?? null); setAudio(null) }}>
+                <option value="">Select a prepared version</option>
+                {shownEpisodes.map((ep) => <option key={ep._id} value={ep._id}>{ep.voice.name} · {ep.voice.provider} · {ep.ready ? 'Ready' : 'Draft'}</option>)}
+              </select>
+            </label>}
+            {episode && <div className="episodeProgress">
+              <div><b>{count} / {episode.total} prepared</b><small> · {episode.voice.name} ({episode.voice.provider})</small></div>
+              <progress max={episode.total} value={count} />
+              <div className="episodeActions">
+                <button className="primaryBtn" disabled={!!busy || episode.ready} onClick={() => void generate(episode.segments.filter((s) => !s.audio).map((s) => s.id), false)}>Generate missing audio</button>
+                {busy && <button className="ghostBtn" onClick={() => { stop.current = true }}>Stop after current</button>}
+              </div>
+              <p className="note">Missing clips use the cache where possible; otherwise TTS is a paid call. Regenerate explicitly creates a new immutable recording.</p>
+            </div>}
+            {busy && <p role="status" className="episodeNotice">{busy}</p>}
+            <div className="episodeSegments">
+              {(episode?.segments ?? story.segments).map((segment, index) => {
+                const prepared = episode?.segments.find((v) => v.id === segment.id)?.audio
+                return <article key={segment.id} className="episodeSegment">
+                  <div className="segmentHeading"><span className="segmentIndex">{String(index + 1).padStart(2, '0')}</span><strong>{segment.topic}</strong><small className={prepared ? 'episodeReady' : ''}>{prepared ? 'Ready' : 'Pending'}{prepared?.durationMs ? ' · ' + (prepared.durationMs / 1000).toFixed(1) + 's' : ''}</small></div>
+                  <p lang="th">{segment.text}</p>
+                  <small>{segment.imageRef ? segment.imageRef.assetId + '@' + segment.imageRef.version : 'No illustration'} · {segment.allowInteractionAfter === false ? 'Continue' : 'Interaction boundary'}</small>
+                  {episode && <div className="episodeActions">
+                    {prepared && <button className="ghostBtn small" disabled={!!busy} onClick={() => void preview(segment.id, prepared.url)}>Preview</button>}
+                    <button className="ghostBtn small" disabled={!!busy} onClick={() => {
+                      if (!prepared || confirm('Regenerate this recording with a paid TTS call?')) void generate([segment.id], !!prepared)
+                    }}>{prepared ? 'Regenerate' : 'Generate'}</button>
+                  </div>}
+                  {audio?.id === segment.id && <audio controls src={audio.url} />}
+                </article>
+              })}
+            </div>
+            <div className="episodeActions">
+              <button className="primaryBtn" disabled={!episode?.ready || !!busy} onClick={() => useEpisode('live')}>Rehearse episode</button>
+              <button className="ghostBtn" disabled={!episode?.ready || !!busy} onClick={() => useEpisode('studio')}>Prepare LIVE</button>
+            </div>
+          </>}
+        </section>
+      </div>
+    </div>
+  )
+}

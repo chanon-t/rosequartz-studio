@@ -18,7 +18,7 @@ import { createLiveRuntime, type AvatarStatus, type LiveRuntime } from '../live/
 import { checkTikTokUsername, OUTPUT_STALL_MS, outputQuery } from '../live/output.ts'
 import { BroadcastAccessPanel, BroadcastSetupNote } from './live/BroadcastAccessPanel.tsx'
 import { Icon } from '../playground/Icon.tsx'
-import { LoadingVeil, RuntimeSlot, useRuntime } from '../runtime/RuntimeContext.tsx'
+import { LoadingVeil, useRuntime } from '../runtime/RuntimeContext.tsx'
 import { catalog as catalogStore } from '../studio/catalog.ts'
 import { sceneCameras } from '../studio/scenes.ts'
 import { describeSelection, lookFor, lookForSnapshot, type OutputAspect, type SessionConfig } from '../studio/session.ts'
@@ -32,6 +32,8 @@ import { Inspector } from './live/Inspector.tsx'
 import { ProblemNotice, type Problem } from './live/ProblemNotice.tsx'
 import { ResponseStatus } from './live/ResponseStatus.tsx'
 import { SessionSetup } from './live/SessionSetup.tsx'
+import { ShowComposition } from '../shows/ShowComposition.tsx'
+import { PodcastControl, usePodcastSetup } from '../shows/PodcastSetup.tsx'
 
 const aspectOf = (a: string): OutputAspect => (a === '9:16' ? '9:16' : '16:9')
 const NO_ORIGINS: ReadonlyMap<string, LiveEventOrigin> = new Map()
@@ -45,6 +47,7 @@ export function LiveStudioPage() {
   const rt = useRuntime()
   const { light, tiktokUsername } = useStudio()
   const { catalog, config, sel, cpu } = useSelection()
+  const podcast = usePodcastSetup(config, sel)
   const [live, setLive] = useState<LiveRuntime | null>(null)
   const [session, setSession] = useState<BackendLiveSession | null>(null)
   const [snap, setSnap] = useState<LiveSnapshot | null>(null)
@@ -191,7 +194,7 @@ export function LiveStudioPage() {
   }, [running, inspector, live])
 
   const start = async () => {
-    if (!live || !rt || !sel || starting || sessionRef.current || user.problem) return
+    if (!podcast.ready || !live || !rt || !sel || starting || sessionRef.current || user.problem) return
     const preview = lookFor(sel, light, false)
     if (!preview || !sel.outfit || !sel.scene || !sel.camera) return
     live.player.prime() // user gesture: the monitor's muted copy drives lip sync
@@ -204,6 +207,7 @@ export function LiveStudioPage() {
       setStarting('Preparing the live session…')
       const s = await api.createSession({
         characterId: sel.character._id,
+        ...(config.show ? { show: config.show } : {}),
         voiceId: sel.voice?.id,
         mode: 'live',
         prepare: true,
@@ -270,7 +274,7 @@ export function LiveStudioPage() {
   const camera = running && visual ? sceneCameras(visual.scene).find((c) => c.id === onAirCamera) : null
   const aspect = running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect
   const engine = running && snap ? snap.session.engine : config.engine
-  const canStart = !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && liveEnabled && !user.problem && !starting
+  const canStart = podcast.ready && !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && liveEnabled && !user.problem && !starting
   const startedAt = snap ? Date.parse(snap.session.liveStartedAt ?? snap.session.startedAt) : 0
   const stalled = !!current && current.status === 'ready' && !!current.readyAt && Date.now() - Date.parse(current.readyAt) > OUTPUT_STALL_MS
   const display = outputQuery({ light, captions: false, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
@@ -341,7 +345,7 @@ export function LiveStudioPage() {
         <div className="programBody">
           <div className="stageWell program" onPointerDown={() => live?.player.prime()}>
             <ProgramFrame aspect={aspect}>
-              <RuntimeSlot />
+              <ShowComposition show={running ? snap?.session.show : podcast.preview} aspect={aspect} />
               <LoadingVeil
                 busy={!live || !look || !!starting}
                 title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}
@@ -382,6 +386,7 @@ export function LiveStudioPage() {
               </div>
             ) : null}
             {connector && !preparing ? <ConnectorPanel session={snap.session} c={connector} notify={notify} /> : null}
+            <div key={'podcast:' + snap.session._id}>{snap.session.show && <PodcastControl id={snap.session._id} show={snap.session.show} enabled={!!snap.state && !preparing} notify={notify} />}</div>
             <DirectorPanel key={'director:' + snap.session._id} session={snap.session} events={snap.events} responses={snap.responses} enabled={!preparing && !!snap.state && !!snap.session.tiktokRoomId} notify={notify} />
             <BroadcastAccessPanel key={'broadcast:' + snap.session._id} sessionId={snap.session._id} display={display} stalled={stalled} notify={notify} preview={preparing ? { engine, speech: snap.state?.previewSpeech, streamReady: snap.connection === 'live' && !!snap.state } : undefined} />
             {!preparing ? <EventFeed events={snap.events} start={startedAt} origins={NO_ORIGINS} empty="Real TikTok events appear here once the connector is connected and viewers interact." /> : null}
@@ -406,6 +411,7 @@ export function LiveStudioPage() {
             {sel ? (
               <SessionSetup
                 config={config}
+                podcast={podcast}
                 sel={sel}
                 characters={catalog.characters}
                 scenes={catalog.scenes}

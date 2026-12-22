@@ -144,6 +144,7 @@ export interface SessionConfiguration {
 }
 
 export interface SessionInput {
+  show?: ShowSelection
   characterId: string
   voiceId?: string
   mode: SessionMode
@@ -185,6 +186,7 @@ export interface LiveInstructionRevision {
 }
 
 export interface Session {
+  show?: ShowState
   _id: string
   characterId: string
   mode: SessionMode
@@ -268,7 +270,7 @@ export interface LiveResponse {
   _id: string
   sessionId: string
   triggerEventIds: string[]
-  purpose?: 'preview'
+  purpose?: 'preview' | 'narration'
   text?: string
   intent: Intent
   emotion: Emotion
@@ -356,6 +358,7 @@ export interface AuthProfile {
 
 /** What a broadcast output may see of a session: rendering data only. */
 export interface BroadcastSession {
+  show?: ShowState
   _id: string
   characterId: string
   mode: SessionMode
@@ -403,4 +406,61 @@ export interface PlaybackClaim {
   leaseId: string | null
   leaseExpiresAt: string | null
   leaseTtlMs: number
+}
+
+// ----- Show templates and prepared podcast episodes -----
+export type PodcastLayout = 'framed' | 'fullscreen'
+export interface ShowSelection {
+  template: 'podcast'
+  episodeId: string
+  layout: PodcastLayout
+}
+export interface StorySegment {
+  id: string
+  topic: string
+  text: string
+  imageRef?: AssetRef
+  imageDescription?: string
+  allowInteractionAfter?: boolean
+}
+export interface StoryInput {
+  title: string
+  language?: string
+  segments: StorySegment[]
+}
+export interface Story extends StoryInput { _id: string; createdAt: string; updatedAt: string }
+export interface PreparedSegment extends StorySegment {
+  audio: { mimeType: string; bytes: number; durationMs?: number; url: string } | null
+}
+export interface PreparedEpisode {
+  _id: string
+  storyId: string
+  characterId: string
+  voice: VoiceProfile
+  fingerprint: string
+  title: string
+  total: number
+  ready: boolean
+  segments: PreparedSegment[]
+}
+export interface ShowState {
+  template: 'podcast'
+  layout: PodcastLayout
+  title: string
+  topic?: string
+  imageRef?: AssetRef
+  imageDescription?: string
+  nextImageRef?: AssetRef
+  index: number
+  completed: number
+  total: number
+  revision: number
+  paused: boolean
+  finished: boolean
+  error?: string
+}
+export interface RegisteredAsset extends AssetRef {
+  status: 'pending' | 'ready'
+  sha256?: string
+  bytes?: number
 }

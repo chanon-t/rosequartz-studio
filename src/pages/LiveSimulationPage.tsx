@@ -13,7 +13,7 @@ import { createLiveRuntime, type AvatarStatus, type LiveRuntime } from '../live/
 import type { LiveEventInput, LiveEventOrigin } from '../live/events.ts'
 import { AutoEventSource, ManualEventSource } from '../live/mockSources.ts'
 import { Icon } from '../playground/Icon.tsx'
-import { LoadingVeil, RuntimeSlot, useRuntime } from '../runtime/RuntimeContext.tsx'
+import { LoadingVeil, useRuntime } from '../runtime/RuntimeContext.tsx'
 import { catalog as catalogStore } from '../studio/catalog.ts'
 import { sceneCameras } from '../studio/scenes.ts'
 import { describeSelection, lookFor, lookForSnapshot, type OutputAspect, type SessionConfig } from '../studio/session.ts'
@@ -28,6 +28,8 @@ import { Inspector } from './live/Inspector.tsx'
 import { ProblemNotice, type Problem } from './live/ProblemNotice.tsx'
 import { ResponseStatus } from './live/ResponseStatus.tsx'
 import { SessionSetup } from './live/SessionSetup.tsx'
+import { ShowComposition } from '../shows/ShowComposition.tsx'
+import { PodcastControl, usePodcastSetup } from '../shows/PodcastSetup.tsx'
 
 const aspectOf = (a: string): OutputAspect => (a === '9:16' ? '9:16' : '16:9')
 
@@ -40,6 +42,7 @@ export function LiveSimulationPage() {
   const rt = useRuntime()
   const { light } = useStudio()
   const { catalog, config, sel, cpu } = useSelection()
+  const podcast = usePodcastSetup(config, sel)
   const [live, setLive] = useState<LiveRuntime | null>(null)
   const [session, setSession] = useState<BackendLiveSession | null>(null)
   const [snap, setSnap] = useState<LiveSnapshot | null>(null)
@@ -169,7 +172,7 @@ export function LiveSimulationPage() {
   const send = (ls: BackendLiveSession) => (input: LiveEventInput, origin: LiveEventOrigin) => void ls.send(input, origin)
 
   const start = async () => {
-    if (!live || !rt || !sel || starting || sessionRef.current) return
+    if (!podcast.ready || !live || !rt || !sel || starting || sessionRef.current) return
     const preview = lookFor(sel, light, false)
     if (!preview || !sel.outfit || !sel.scene || !sel.camera) return
     live.player.prime() // user gesture: later response audio may start from timers
@@ -183,6 +186,7 @@ export function LiveSimulationPage() {
       setStarting('Starting session…')
       const s = await api.createSession({
         characterId: sel.character._id,
+        ...(config.show ? { show: config.show } : {}),
         voiceId: sel.voice?.id,
         mode: 'test',
         engine: config.engine,
@@ -261,7 +265,7 @@ export function LiveSimulationPage() {
   const cameraId = cameras.find((c) => c.id === config.camera)?.id ?? (running ? cameras[0]?.id : sel?.camera?.id) ?? ''
   const aspect = running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect
   const engine = running && snap ? snap.session.engine : config.engine
-  const canStart = !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && !starting
+  const canStart = podcast.ready && !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && !starting
   const startedAt = snap ? Date.parse(snap.session.startedAt) : 0
 
   return (
@@ -330,7 +334,7 @@ export function LiveSimulationPage() {
         <div className="programBody">
           <div className="stageWell program">
             <ProgramFrame aspect={aspect}>
-              <RuntimeSlot />
+              <ShowComposition show={running ? snap?.session.show : podcast.preview} aspect={aspect} />
               {captions && p?.subtitle ? (
                 <div className="caption" lang="th">
                   {p.subtitle}
@@ -360,6 +364,7 @@ export function LiveSimulationPage() {
       <aside className="operatorPanel">
         {running && snap ? (
           <>
+            <div key={'podcast:' + snap.session._id}>{snap.session.show && <PodcastControl id={snap.session._id} show={snap.session.show} enabled={!!snap.state} notify={notify} />}</div>
             <DirectorPanel key={snap.session._id} session={snap.session} events={snap.events} responses={snap.responses} enabled={!!snap.state} notify={notify} />
             <EventFeed events={snap.events} start={startedAt} origins={snap.origins} />
             <InjectPanel manual={sources.manual} auto={sources.auto} autoRunning={autoRunning} onAuto={setAuto} />
@@ -373,7 +378,7 @@ export function LiveSimulationPage() {
             <BackendNotice state={catalog} compact />
             {problem ? <ProblemNotice problem={problem} onEndOther={(id) => void endOther(id)} onDismiss={() => setProblem(null)} /> : null}
             {sel ? (
-              <SessionSetup config={config} sel={sel} characters={catalog.characters} scenes={catalog.scenes} health={catalog.health} onChange={change} cpu={cpu} disabled={!!starting}>
+              <SessionSetup config={config} podcast={podcast} sel={sel} characters={catalog.characters} scenes={catalog.scenes} health={catalog.health} onChange={change} cpu={cpu} disabled={!!starting}>
                 <LiveInstructionSetup value={instruction} onChange={setInstruction} disabled={!!starting} />
               </SessionSetup>
             ) : catalog.status === 'ready' ? (

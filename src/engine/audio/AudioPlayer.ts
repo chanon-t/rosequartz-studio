@@ -58,6 +58,7 @@ export class AudioPlayer implements AmplitudeSource {
   get loaded(): boolean { return !!this.url }
   /** The audio graph exists and runs (autoplay rules satisfied). */
   get unlocked(): boolean { return this.ctx?.state === 'running' }
+  get ended(): boolean { return !!this.url && this.el.ended }
   get playing(): boolean { return !!this.url && !this.el.paused && !this.el.ended }
   get time(): number { return this.url ? this.el.currentTime : 0 }
   get duration(): number { return this.url && Number.isFinite(this.el.duration) ? this.el.duration : 0 }

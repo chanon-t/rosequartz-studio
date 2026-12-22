@@ -27,7 +27,7 @@ function harness(options: Omit<PlaybackOptions, 'tickMs'> = {}) {
   const acks: [string, AckStatus][] = []
   const errors: string[] = []
   const runs: BehaviorRequest[] = []
-  const player = { playing: false, time: 0, duration: 0, loaded: 0, stops: 0, async load() { player.loaded++ }, stop() { player.stops++; player.playing = false }, setLoop() {} }
+  const player = { playing: false, ended: false, time: 0, duration: 0, loaded: 0, stops: 0, async load() { player.loaded++ }, stop() { player.stops++; player.playing = false }, setLoop() {} }
   const playback = new ResponsePlayback(
     {
       behavior: { run: (r) => { runs.push(r) }, subscribe: (fn: (s: BehaviorState) => void) => { fn({ intent: 'idle', phase: 'idle', speaking: false }); return () => {} } },
@@ -76,6 +76,29 @@ describe('ResponsePlayback', () => {
     h.advance(100)
     await h.flush()
     expect(h.acks).toEqual([['r2', 'playing'], ['r2', 'completed']])
+  })
+
+
+  it('advances prepared narration only after natural audio end', async () => {
+    const h = harness()
+    const clip = response('n1', { purpose: 'narration', audio: { mimeType: 'audio/wav', bytes: 4, url: '/v1/a' } })
+    h.playback.offer(clip)
+    await h.flush()
+    h.player.playing = true
+    h.advance(100)
+    h.player.playing = false
+    h.advance(100)
+    await h.flush()
+    expect(h.acks).toEqual([['n1', 'playing'], ['n1', 'failed']])
+    h.playback.offer({ ...clip, _id: 'n2' })
+    await h.flush()
+    h.player.playing = true
+    h.advance(100)
+    h.player.playing = false
+    h.player.ended = true
+    h.advance(100)
+    await h.flush()
+    expect(h.acks.slice(2)).toEqual([['n2', 'playing'], ['n2', 'completed']])
   })
 
   it('fails (without "playing") when the audio never starts', async () => {

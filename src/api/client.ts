@@ -4,6 +4,7 @@
 // to signed storage URLs or other origins.
 import type {
   AckStatus,
+  Story, StoryInput, PreparedEpisode, ShowState, RegisteredAsset,
   AuthProfile,
   BroadcastAccessStatus,
   IssuedBroadcastAccess,
@@ -164,6 +165,23 @@ export const api = {
     json<VoicePage>('/v1/tts/voices' + query(p), { signal }),
   /** Paid request (real TTS). Returns raw audio. */
   ttsPreview: async (input: PreviewInput, signal?: AbortSignal): Promise<Blob> => (await send('/v1/tts/preview', body('POST', input, signal))).blob(),
+
+  // Show library (operator only)
+  stories: (signal?: AbortSignal) => json<Story[]>('/v1/shows/stories', { signal }),
+  importStory: (input: StoryInput) => json<Story>('/v1/shows/stories', body('POST', input)),
+  episodes: (signal?: AbortSignal) => json<PreparedEpisode[]>('/v1/shows/episodes', { signal }),
+  prepareEpisode: (storyId: string, characterId: string, voiceId: string) =>
+    json<PreparedEpisode>('/v1/shows/stories/' + enc(storyId) + '/prepare', body('POST', { characterId, voiceId })),
+  generateSegment: (id: string, segmentId: string, regenerate = false) =>
+    json<PreparedEpisode>('/v1/shows/episodes/' + enc(id) + '/segments/' + enc(segmentId) + '/generate', body('POST', { regenerate })),
+  episodeAudio: async (path: string, signal?: AbortSignal) => (await send(path, { signal })).blob(),
+  showControl: (id: string, action: 'pause' | 'resume') =>
+    json<ShowState>(sessionPath(id) + '/show/control', body('POST', { action })),
+  registerImage: (input: AssetRef & { name: string; kind: 'texture'; format: 'png' | 'jpg' | 'webp'; sha256: string; bytes: number }) =>
+    json<RegisteredAsset>('/v1/assets', body('POST', input)),
+  assetRecord: (ref: AssetRef) => json<RegisteredAsset>(assetPath(ref)),
+  uploadImage: (ref: AssetRef, file: File) =>
+    json<RegisteredAsset>(assetPath(ref) + '/content', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
 
   // Sessions
   createSession: (input: SessionInput) => json<Session>('/v1/sessions', body('POST', input)),

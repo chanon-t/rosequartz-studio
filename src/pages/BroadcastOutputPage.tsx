@@ -18,9 +18,10 @@ import { BackendLiveSession, type LiveSnapshot, type LiveTransport } from '../li
 import { createLiveRuntime, type LiveRuntime } from '../live/createLiveRuntime.ts'
 import { LEASE_RENEW_MS, parseOutputParams } from '../live/output.ts'
 import type { PlaybackRole } from '../live/responsePlayback.ts'
-import { RuntimeSlot, useRuntime } from '../runtime/RuntimeContext.tsx'
+import { useRuntime } from '../runtime/RuntimeContext.tsx'
 import { lookForSnapshot, type OutputAspect } from '../studio/session.ts'
 import { ProgramFrame } from '../ui/controls.tsx'
+import { ShowComposition } from '../shows/ShowComposition.tsx'
 
 type Phase = 'connecting' | 'loading' | 'on' | 'ended'
 
@@ -253,7 +254,7 @@ function BroadcastProgram({ client, denied }: { client: BroadcastClient | null; 
   return (
     <div className="outputPage" onPointerDown={() => live?.player.prime()}>
       <ProgramFrame aspect={aspect} className="outputFrame">
-        {denied ? null : <RuntimeSlot />}
+        {denied ? null : <ShowComposition show={snap?.session.show} aspect={aspect} />}
         {standby ? (
           <div className="outputStandby" role="status">
             <span>{standby}</span>

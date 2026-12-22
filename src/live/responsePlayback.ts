@@ -21,7 +21,7 @@ import type { BehaviorRequest, BehaviorState } from '../engine/behavior/Behavior
 
 export interface PlaybackPorts {
   behavior: { run(request: BehaviorRequest): void; subscribe(fn: (s: BehaviorState) => void): () => void }
-  player: { load(blob: Blob, name?: string): Promise<void>; stop(): void; setLoop(on: boolean): void; readonly playing: boolean; readonly time: number; readonly duration: number }
+  player: { load(blob: Blob, name?: string): Promise<void>; stop(): void; setLoop(on: boolean): void; readonly playing: boolean; readonly ended?: boolean; readonly time: number; readonly duration: number }
   fetchAudio(url: string, signal: AbortSignal): Promise<Blob>
   /** Deliver one acknowledgement (the caller retries the request, never the playback). */
   ack(responseId: string, status: AckStatus, reason?: string): Promise<void>
@@ -251,11 +251,17 @@ export class ResponsePlayback {
         this.acknowledge(a, 'playing')
         this.ports.changed()
       }
+      // Narration advances the program only on the media element's natural end.
+      // A pause, decode error or interrupted output must not skip a story segment.
+      if (a.response.purpose === 'narration' && this.ports.player.ended) return this.finish(a, now)
       if (!a.sawVoice) {
         if (t > PLAYBACK_LIMITS.startMs) this.fail(a, 'playback_not_started', 'The browser did not start the response audio. Click the page, then try again.')
         return
       }
       if (playing) return
+      if (a.response.purpose === 'narration') {
+        return this.fail(a, 'playback_interrupted', 'Narration stopped before the end. Resume the podcast to retry.')
+      }
       return this.finish(a, now)
     }
     const gesturing = this.bstate.phase === 'gesture'

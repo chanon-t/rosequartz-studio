@@ -6,8 +6,10 @@ import { Icon } from '../../playground/Icon.tsx'
 import { sceneRuntime, sceneUnavailable } from '../../studio/scenes.ts'
 import { ASPECTS, type Selection, type SessionConfig } from '../../studio/session.ts'
 import { Section, Segmented } from '../../ui/controls.tsx'
+import { PodcastSetup, type usePodcastSetup } from '../../shows/PodcastSetup.tsx'
 
 export function SessionSetup(p: {
+  podcast?: ReturnType<typeof usePodcastSetup>
   config: SessionConfig
   sel: Selection
   characters: readonly Character[]
@@ -29,6 +31,7 @@ export function SessionSetup(p: {
   return (
     <div className="sessionSetup">
       {p.header}
+      {p.podcast && <PodcastSetup config={p.config} data={p.podcast} disabled={!!p.disabled} onChange={p.onChange} />}
       <Section title="AI engine">
         <Segmented<SessionEngine>
           label="AI engine"
@@ -91,7 +94,7 @@ export function SessionSetup(p: {
           {p.scenes.map((s) => {
             const why = sceneUnavailable(s, { cpu: p.cpu, motion: sel.motion })
             return (
-              <button key={s.id} className="choice" aria-pressed={sel.scene?.id === s.id} disabled={p.disabled || !!why} onClick={() => p.onChange({ sceneId: s.id })}>
+              <button key={s.id} className="choice" aria-pressed={sel.scene?.id === s.id} disabled={p.disabled || !!why || (!!p.podcast?.podcast && s.id !== 'simple')} onClick={() => p.onChange({ sceneId: s.id })}>
                 <span className={'sceneSwatch ' + (s.runtime === 'lavender-v1' ? 'lavender' : 'simple')}>
                   <Icon name={sceneRuntime(s).backgrounds ? 'sun' : 'sofa'} />
                 </span>

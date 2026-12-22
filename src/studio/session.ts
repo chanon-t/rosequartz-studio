@@ -2,7 +2,7 @@
 // Studio. It stores the operator's choices by backend ID; resolveSelection() validates them
 // against the backend catalog (characters, visual profiles, scenes) and fills in defaults.
 // Nothing here names a particular character, outfit or scene.
-import type { AssetRef, Character, Outfit, Scene, ScenePose, SessionEngine, VisualSnapshot, VoiceProfile } from '../api/types.ts'
+import type { AssetRef, Character, Outfit, Scene, ScenePose, SessionEngine, ShowSelection, VisualSnapshot, VoiceProfile } from '../api/types.ts'
 import { assetBytes, assetKey } from '../assets/registry.ts'
 import type { LightSettings, ModelSource } from '../engine/types.ts'
 import type { StageLook } from '../runtime/AvatarRuntime.ts'
@@ -14,6 +14,7 @@ export type Pose = ScenePose
 export type OutputAspect = '9:16' | '16:9'
 
 export interface SessionConfig {
+  show?: ShowSelection
   /** Backend character ID ('' = first active character). */
   characterId: string
   /** Outfit ID in the character's visual profile ('' = the profile's default). */
@@ -51,7 +52,9 @@ const str = (v: unknown, max = 100): string => (typeof v === 'string' ? v.slice(
 export function sanitizeSession(input: unknown): SessionConfig {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const pick = <T extends string>(v: unknown, ok: readonly T[], d: T): T => (ok.includes(v as T) ? (v as T) : d)
+  const show = o.show && typeof o.show === 'object' ? o.show as Record<string, unknown> : null
   return {
+    ...(show?.template === 'podcast' ? { show: { template: 'podcast' as const, episodeId: str(show.episodeId), layout: pick(show.layout, ['framed', 'fullscreen'] as const, 'framed') } } : {}),
     characterId: str(o.characterId),
     outfitId: str(o.outfitId),
     sceneId: str(o.sceneId),
