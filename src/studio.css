@@ -605,18 +605,24 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 .historyInstruction > div small { margin-left: 8px; color: var(--text-3); }
 .historyInstruction > div p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 5px; color: var(--text-2); }
 
-/* Show composition: fixed coordinates from shows/layouts.json. */
-.showComposition { container-type:size; position:absolute; inset:0; overflow:hidden; background:linear-gradient(145deg,#1c1828,#342942); }
-.showAvatar { position:absolute; inset:0; z-index:1; overflow:hidden; }
+/* Show composition: reusable lavender CI, with a single full-size transparent avatar layer. */
+.showComposition { container-type:size; position:absolute; inset:0; overflow:hidden; isolation:isolate; background:linear-gradient(155deg,#54436e,#271c39 72%); }
+.showAvatar { position:absolute; inset:0; z-index:3; }
+.showComposition .showAvatar .viewHost { inset:0; width:100%; height:100%; margin:0; }
 .showComposition:not(.classic) .showAvatar #back { visibility:hidden; }
-.showImage { position:absolute; overflow:hidden; background:#302740; }
-.showComposition.framed .showImage { border-radius: 3%; box-shadow:0 0 0 1px #ffffff25,0 8px 20px #0005; }
-.showImage img { width:100%; height:100%; object-fit:cover; display:block; }
-.showImageFallback { width:100%; height:100%; background: radial-gradient(ellipse at 20% 40%,#756693,#211b31 80%); }
-.showTopic { position:absolute; z-index:2; top:3%; left:5%; right:5%; color:#fff; text-shadow:0 1px 6px #000; pointer-events:none; display:grid; gap:0; }
-.showTopic span { font-size:2.2cqh; font-weight:500; color:#e1d5f7; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.showTopic strong { font-size:3.3cqh; line-height:1.25; font-weight:650; text-wrap:balance; }
-.showComposition.fullscreen .showTopic { padding:2%; background:#171122b8; border-radius:8px; }
+.showBackdrop { position:absolute; inset:-5%; overflow:hidden; filter:blur(clamp(16px,4cqw,42px)); opacity:.62; }
+.showBackdrop img,.showImage img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.showTint { position:absolute; inset:0; pointer-events:none; z-index:0; background:linear-gradient(160deg,#39254c42 0%,#4b32628c 44%,#24192ee6 100%); }
+.showImage { position:absolute; overflow:hidden; background:#392a4e; }
+.showComposition.framed .showImage { z-index:1; border-radius:1.9cqh; box-shadow:0 0 0 max(1px,.14cqh) #ebdeff75,0 1cqh 3cqh #1f132d66; }
+.showComposition.framed .showTint { background:linear-gradient(155deg,#35254c6b,#58397c65 42%,#271d3bbe); }
+.showComposition.fullscreen .showTint { background:linear-gradient(180deg,#1c132c80,transparent 27%,transparent 68%,#21153060); }
+.showImageEnter { animation: showPictureFade 360ms ease-out both; }
+@keyframes showPictureFade { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .showImageEnter { animation:none; } }
+.showTopic { position:absolute; z-index:4; top:3%; left:5%; right:5%; min-height:9%; display:grid; place-items:center; padding:0 2%; text-align:center; color:#fff6ff; text-shadow:0 .18cqh .8cqh #211830c0; pointer-events:none; }
+.showTopic strong { font-size:min(5.7cqw,4cqh); line-height:1.32; font-weight:650; text-wrap:balance; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.showComposition.fullscreen .showTopic { background:linear-gradient(110deg,#32223ccf,#30203a88); border-radius:1.2cqh; padding:1.1cqh 2%; }
 .podcastControl { padding:14px; border:1px solid var(--hair); border-radius:12px; display:grid; gap:8px; margin:12px; }
 .podcastControl h3,.podcastControl p { margin:0; }
 .podcastControl progress { width:100%; accent-color:var(--accent); }

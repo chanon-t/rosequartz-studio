@@ -1,52 +1,105 @@
-import { useEffect, useState } from 'react'
-import type { ShowState } from '../api/types.ts'
+import { useEffect, useRef, useState } from 'react'
+import type { AssetRef, ShowState } from '../api/types.ts'
 import { assetBytes, assetKey } from '../assets/registry.ts'
 import { RuntimeSlot } from '../runtime/RuntimeContext.tsx'
 import type { OutputAspect } from '../studio/session.ts'
 import layouts from './layouts.json'
 
-/** Render-only consumer of the backend show snapshot. The one VRM runtime stays mounted. */
-export function ShowComposition({ show, aspect }: { show?: ShowState; aspect: OutputAspect }) {
-  const image = show?.imageRef
+interface Picture { key: string; url: string }
+const FADE_MS = 360
+
+/** Keep the previous decoded illustration visible until its replacement is ready.
+ * Both the backdrop and the frame share the same verified asset and object URL. */
+function usePictures(image: AssetRef | undefined): Picture[] {
   const key = image ? assetKey(image) : ''
-  const next = show?.nextImageRef
-  const nextKey = next ? assetKey(next) : ''
-  const [picture, setPicture] = useState<{ key: string; url: string } | null>(null)
+  const [pictures, setPictures] = useState<Picture[]>([])
+  const current = useRef<Picture[]>([])
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  function publish(next: Picture[]) {
+    for (const old of current.current) {
+      if (!next.includes(old)) URL.revokeObjectURL(old.url)
+    }
+    current.current = next
+    setPictures(next)
+  }
+
+  useEffect(() => () => {
+    clearTimeout(timer.current)
+    for (const p of current.current) URL.revokeObjectURL(p.url)
+    current.current = []
+  }, [])
+
   useEffect(() => {
-    if (!image) return
+    if (!image) {
+      clearTimeout(timer.current)
+      publish([])
+      return
+    }
     let active = true
-    let url: string | undefined
-    void assetBytes(image).then((bytes) => {
+    void assetBytes(image).then(async (bytes) => {
       if (!active) return
-      // Only ready PNG/JPEG/WebP assets are allowed by the episode API.
       const signature = new Uint8Array(bytes.slice(0, 12))
       const mime = signature[0] === 0x89 && signature[1] === 0x50 ? 'image/png'
         : signature[0] === 0xff && signature[1] === 0xd8 ? 'image/jpeg' : 'image/webp'
-      url = URL.createObjectURL(new Blob([bytes], { type: mime }))
-      setPicture({ key, url })
-    }).catch(() => { if (active) setPicture(null) })
-    return () => { active = false; if (url) URL.revokeObjectURL(url) }
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+      try {
+        const decoded = new Image()
+        decoded.src = url
+        await decoded.decode()
+      } catch {
+        URL.revokeObjectURL(url)
+        return
+      }
+      if (!active) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      clearTimeout(timer.current)
+      const pic = { key, url }
+      publish([...current.current.slice(-1), pic])
+      timer.current = setTimeout(() => publish([pic]), FADE_MS + 80)
+    }).catch(() => { /* Keep the last valid image on download failure. */ })
+    return () => { active = false }
   // Asset versions are immutable.
   }, [key])
+
+  return pictures
+}
+
+function Illustration({ pictures, description = '', decorative = false }: {
+  pictures: Picture[]; description?: string; decorative?: boolean
+}) {
+  return pictures.map((pic, index) => (
+    <img key={pic.url} className={pictures.length > 1 && index === 1 ? 'showImageEnter' : undefined}
+      src={pic.url} alt={decorative || index !== pictures.length - 1 ? '' : description}
+      aria-hidden={decorative || index !== pictures.length - 1 ? true : undefined} />
+  ))
+}
+
+/** Render-only consumer of the backend show snapshot. The one VRM runtime stays mounted. */
+export function ShowComposition({ show, aspect }: { show?: ShowState; aspect: OutputAspect }) {
+  const pictures = usePictures(show?.imageRef)
+  const next = show?.nextImageRef
+  const nextKey = next ? assetKey(next) : ''
   useEffect(() => { if (next) void assetBytes(next).catch(() => {}) }, [nextKey])
 
   const layout = show ? layouts[show.layout][aspect] : null
   return (
     <div className={show ? 'showComposition ' + show.layout : 'showComposition classic'}>
       {show && layout ? (
-        <div className="showImage" style={layout.image}>
-          {picture?.key === key ? <img src={picture.url} alt={show.imageDescription ?? ''} /> : <div className="showImageFallback" />}
-        </div>
+        <>
+          {show.layout === 'framed' && <div className="showBackdrop" aria-hidden="true"><Illustration pictures={pictures} decorative /></div>}
+          <div className="showImage" style={layout.image}>
+            <Illustration pictures={pictures} description={show.imageDescription} />
+          </div>
+          <div className="showTint" aria-hidden="true" />
+        </>
       ) : null}
-      <div className="showAvatar" style={layout?.avatar}>
-        <RuntimeSlot />
+      <div className="showAvatar">
+        <RuntimeSlot placement={layout?.avatar ?? null} />
       </div>
-      {show ? (
-        <header className="showTopic">
-          <span>{show.title}</span>
-          <strong lang="th">{show.topic ?? show.title}</strong>
-        </header>
-      ) : null}
+      {show ? <header className="showTopic"><strong lang="th">{show.title}</strong></header> : null}
     </div>
   )
 }

@@ -2,6 +2,7 @@
 // the shared canvases on the current page, and a loading veil.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import gem from '../assets/gem.svg?inline'
+import type { AvatarPlacement } from '../engine/camera.ts'
 import { Viewer } from '../engine/Viewer.ts'
 import { AvatarRuntime, type RuntimeStatus } from './AvatarRuntime.ts'
 
@@ -44,13 +45,13 @@ export function useRuntimeStatus(rt: AvatarRuntime | null): RuntimeStatus {
 }
 
 /** Shows the shared 3D view inside this element while mounted. */
-export function RuntimeSlot({ className, children }: { className?: string; children?: ReactNode }) {
+export function RuntimeSlot({ className, children, placement = null }: { className?: string; children?: ReactNode; placement?: AvatarPlacement | null }) {
   const rt = useRuntime()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!rt || !ref.current) return
-    return rt.attach(ref.current)
-  }, [rt])
+    return rt.attach(ref.current, placement)
+  }, [rt, placement])
   return (
     <div className={'viewSlot' + (className ? ' ' + className : '')} ref={ref}>
       {children}

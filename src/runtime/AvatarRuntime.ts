@@ -4,6 +4,7 @@
 import { DEFAULT_OUTFIT, outfitById, outfitPath } from '../data/characters.ts'
 import { BUILT_IN_ANIMATIONS } from '../data/animations/index.ts'
 import { loadIdle } from '../data/motions/idle.ts'
+import type { AvatarPlacement } from '../engine/camera.ts'
 import { bundledSource } from '../engine/assets.ts'
 import { BEHAVIOR_CLIP_IDS } from '../engine/behavior/BehaviorController.ts'
 import type { ClipData } from '../engine/animation/types.ts'
@@ -88,9 +89,9 @@ export class AvatarRuntime {
   }
 
   /** Show the shared canvases inside `slot`. Returns a detach function. */
-  attach(slot: HTMLElement): () => void {
+  attach(slot: HTMLElement, placement: AvatarPlacement | null = null): () => void {
     slot.append(this.host)
-    this.viewer.resize()
+    this.viewer.setAvatarPlacement(placement)
     this.viewer.invalidate()
     return () => {
       if (this.host.parentElement === slot) this.host.remove()

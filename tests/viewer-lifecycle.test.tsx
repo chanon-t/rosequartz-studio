@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelSource } from '../src/engine/types.ts'
 import { StaleLoadError, Viewer } from '../src/engine/Viewer.ts'
+import { AvatarRuntime } from '../src/runtime/AvatarRuntime.ts'
 import { ViewerHost } from '../src/playground/Stage.tsx'
 
 // --- minimal browser stubs (jsdom has no canvas, rAF queue or ResizeObserver) ---
@@ -101,6 +102,32 @@ describe('viewer lifecycle', () => {
     expect(Viewer.live).toBe(0)
     expect(frames.size).toBe(0)
     expect(observers).toBe(0)
+  })
+
+  it('reuses the full canvas across composed shows and clears the camera gate in classic mode', () => {
+    const rt = new AvatarRuntime({ forceCpu: true })
+    Object.defineProperties(rt.viewer.canvas, {
+      clientWidth: { value: 360, configurable: true },
+      clientHeight: { value: 640, configurable: true },
+    })
+    const a = document.createElement('div'), b = document.createElement('div')
+    const canvas = rt.viewer.canvas
+    const gate = { left: .05, top: .50, width: .8, height: .5 }
+    const detach = rt.attach(a, gate)
+    expect(a.querySelector('#view')).toBe(canvas)
+    expect(rt.viewer.camera.view).toMatchObject({ enabled: true, width: 360, height: 640, offsetX: -18, offsetY: -320 })
+    expect(canvas.width / canvas.height).toBeCloseTo(360/640, 2)
+    expect(Viewer.loops).toBe(1)
+    const detachClassic = rt.attach(b)
+    detach()
+    expect(b.querySelector('#view')).toBe(canvas)
+    expect(rt.viewer.camera.view?.enabled).toBe(false)
+    expect(rt.viewer.camera.aspect).toBeCloseTo(360/640)
+    expect(Viewer.loops).toBe(1)
+    detachClassic()
+    rt.dispose()
+    expect(Viewer.live).toBe(0)
+    expect(Viewer.loops).toBe(0)
   })
 
   it('a load finishing after disposal is discarded', async () => {

@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMExpressionMorphTargetBind } from '@pixiv/three-vrm'
 import { drawBackground } from './background.ts'
 import { happyLids, sculptHappy } from './happy.ts'
-import { FOV, ROSE_HEIGHT, framedHeight, viewFor } from './camera.ts'
+import { FOV, ROSE_HEIGHT, applyAvatarPlacement, framedHeight, viewFor, type AvatarPlacement } from './camera.ts'
 import {
   BLINK_MS,
   blinkCurve,
@@ -134,6 +134,8 @@ export class Viewer {
   private behaviorUpdate: ((dt: number) => void) | null = null
   private mouthLayer: MouthLayer | null = null
   private wasSpeaking = false
+  private placement: AvatarPlacement | null = null
+  private placementChanged = false
 
   constructor({ container, forceCpu = false }: ViewerOptions) {
     const doc = container.ownerDocument
@@ -201,12 +203,20 @@ export class Viewer {
     drawBackground(this.back, this.settings.theme)
   }
 
+  /** Change the virtual camera gate without cropping or replacing either canvas. */
+  setAvatarPlacement(placement: AvatarPlacement | null): void {
+    if (this.placement !== placement) {
+      this.placement = placement
+      this.placementChanged = true
+    }
+    this.resize()
+  }
+
   resize(): void {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight
     if (!w || !h || this.disposed) return
     const last = this.camera.aspect
-    this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+    applyAvatarPlacement(this.camera, w, h, this.placement)
     this.renderer.setPixelRatio(
       Math.min(Math.max(window.devicePixelRatio || 1, this.cpu ? 1.45 : 1), 2, (this.cpu ? 1520 : 2200) / Math.max(w, h)),
     )
@@ -214,12 +224,15 @@ export class Viewer {
     this.back.width = this.canvas.width
     this.back.height = this.canvas.height
     drawBackground(this.back, this.settings.theme)
-    if (this.h && last !== this.camera.aspect) this.reframe(true, last)
+    if (this.placementChanged) {
+      this.placementChanged = false
+      this.reframe()
+    } else if (this.h && last !== this.camera.aspect) this.reframe(true, last)
     this.dirty = true
   }
 
   private view() {
-    const view = viewFor(this.frame, window.innerWidth, this.canvas.clientHeight)
+    const view = viewFor(this.frame, window.innerWidth, this.canvas.clientHeight * (this.placement?.height ?? 1))
     if (!this.motion.posture) return view
     if (this.frame === 'body') return [0.375, view[1] * .81, .51] as const
     if (this.frame === 'bust') return [.785, .56, .56] as const

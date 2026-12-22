@@ -72,14 +72,19 @@ function positions(mesh: DrawableMesh): MeshData {
   return { version: 0, P, N, A: new Float32Array((P.length / 3) * 4) }
 }
 
-function project(d: MeshData, view: T.Matrix4, light: T.Vector3, w: number, h: number, s: number) {
+function project(d: MeshData, view: T.Matrix4, light: T.Vector3, w: number, h: number, projection: T.Matrix4) {
   const { P, N, A } = d
   const e = view.elements
+  const p = projection.elements
+  const s = h * 0.5 * p[5]!
+  // Match the GPU's off-axis camera projection. The centered projection
+  // retains the original square-pixel focal length.
+  const cx = w * 0.5 * (1 - p[8]!), cy = h * 0.5 * (1 + p[9]!)
   for (let i = 0, j = 0; i < P.length; i += 3, j += 4) {
     const x = P[i]!, y = P[i + 1]!, z = P[i + 2]!
     const iz = -1 / (e[2]! * x + e[6]! * y + e[10]! * z + e[14]!)
-    A[j] = w * 0.5 + s * (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) * iz
-    A[j + 1] = h * 0.5 - s * (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) * iz
+    A[j] = cx + s * (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) * iz
+    A[j + 1] = cy - s * (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) * iz
     A[j + 2] = iz
     A[j + 3] = N[i]! * light.x + N[i + 1]! * light.y + N[i + 2]! * light.z
   }
@@ -225,7 +230,7 @@ export class SoftwareRenderer implements RendererLike {
           if (!mesh.morphTargetInfluences) this.cache.set(key, data)
         }
         current.set(key, data)
-        project(data, camera.matrixWorldInverse, light, w, h, h * 0.5 * camera.projectionMatrix.elements[5]!)
+        project(data, camera.matrixWorldInverse, light, w, h, camera.projectionMatrix)
       }
       const uv = (mesh.geometry.attributes.uv?.array as Float32Array | undefined) || new Float32Array(key.count * 2)
       drawMesh(mat, data.A, mesh.geometry.index!.array, uv, w, h, pixels, depth, brightness)
