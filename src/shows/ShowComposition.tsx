@@ -79,7 +79,18 @@ function Illustration({ pictures, description = '', decorative = false }: {
   ))
 }
 
-/** Render-only consumer of the backend show snapshot. The one VRM runtime stays mounted. */
+/** Keep the episode title intact in the library. A short format label can sit above it on air. */
+function StoryTitle({ title, portrait }: { title: string; portrait: boolean }) {
+  const label = portrait ? /^(.*\S)\s+·\s+([^·]{1,24})$/u.exec(title.trim()) : null
+  return (
+    <header className="showTopic">
+      {label && <span className="storyFormat">{label[2]}</span>}
+      <strong lang="th">{label?.[1] ?? title}</strong>
+    </header>
+  )
+}
+
+/** Render-only consumer of a show snapshot. The one VRM runtime stays mounted. */
 export function ShowComposition({ show, aspect, playback, player }: {
   show?: ShowState
   aspect: OutputAspect
@@ -113,7 +124,7 @@ export function ShowComposition({ show, aspect, playback, player }: {
       {portraitStory && narrating && playback.subtitle && player && (
         <NarrationSubtitle key={playback.responseId} text={playback.subtitle} player={player} />
       )}
-      {show ? <header className="showTopic"><strong lang="th">{show.title}</strong></header> : null}
+      {show ? <StoryTitle title={show.title} portrait={portraitStory} /> : null}
     </div>
   )
 }

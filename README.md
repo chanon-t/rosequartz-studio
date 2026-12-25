@@ -16,6 +16,7 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
 | **LIVE History** (`#/history`) | Review stored sessions, events, decisions, response latency, audio and export |
 | **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera, speech and optional portrait podcast captions |
+| **Story player** (opened from Live Simulation) | Operator-only 9:16 recording window for prepared episodes |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
@@ -114,6 +115,25 @@ In a production build (`npm run preview`), **Help → Download offline HTML** pr
 file inside the browser tab. The button is hidden in `npm run dev`, because the dev server
 serves unbundled modules. The original HTML is only a reference and is never reused for the
 export.
+
+## Starting a podcast
+
+Interactive podcasts in Live Simulation and Live Studio wait for **Start narration**.
+Connect TikTok to open conversation in a real LIVE. Welcome viewers and answer comments
+with the usual live instruction. The story starts after the current reply finishes.
+Use **Pause after segment** and **Resume narration** to take a break.
+
+To record an episode on its own, choose **Interactive podcast** and a prepared episode
+in **Live Simulation**, then **Play story only**. Allow pop-ups. Capture the new
+window's content and audio. The player requests a portrait window and always maintains
+a 9:16 frame. It uses the selected presentation, character, outfit, camera and stored
+audio. It makes no live session, audience, AI or speech generation requests.
+Sign-in and network access to the episode library are still required.
+
+The player gives you three seconds of clean lead-in after loading and holds the
+final illustration. Click **Play story** if the browser blocks sound. Press **R** in
+the player for a fresh take. Close it to return to the setup preview.
+Recording is done by your screen recorder.
 
 ## Portrait podcast captions
 

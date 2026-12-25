@@ -6,7 +6,7 @@ import type { Selection, SessionConfig } from '../studio/session.ts'
 import { Section } from '../ui/controls.tsx'
 
 export function usePodcastSetup(config: SessionConfig, sel: Selection | null) {
-  const [episodes, setEpisodes] = useState<PreparedEpisode[]>([])
+  const [episodes, setEpisodes] = useState<PreparedEpisode[] | null>(null)
   const [error, setError] = useState('')
   const podcast = config.show?.template === 'podcast'
   useEffect(() => {
@@ -18,7 +18,7 @@ export function usePodcastSetup(config: SessionConfig, sel: Selection | null) {
     })
     return () => abort.abort()
   }, [podcast])
-  const available = episodes.filter((ep) => ep.ready && ep.characterId === sel?.character._id &&
+  const available = (episodes ?? []).filter((ep) => ep.ready && ep.characterId === sel?.character._id &&
     ep.voice.provider === sel.voice?.provider && ep.voice.model === sel.voice.model &&
     ep.voice.voiceId === sel.voice.voiceId && (ep.voice.instruction ?? '') === (sel.voice.instruction ?? ''))
   const episode = available.find((ep) => ep._id === config.show?.episodeId)
@@ -26,9 +26,9 @@ export function usePodcastSetup(config: SessionConfig, sel: Selection | null) {
   const preview: ShowState | undefined = podcast ? {
     template: 'podcast', title: episode?.title ?? 'Select an episode', topic: segment?.topic,
     layout: config.show?.layout ?? 'framed', imageRef: segment?.imageRef, imageDescription: segment?.imageDescription,
-    index: 0, completed: 0, total: episode?.total ?? 0, revision: 0, paused: false, finished: false,
+    index: 0, completed: 0, total: episode?.total ?? 0, revision: 0, paused: true, finished: false,
   } : undefined
-  return { podcast, available, episode, preview, error, ready: !podcast || (!!episode && sel?.scene?.id === 'simple') }
+  return { podcast, available, episode, preview, error, loaded: episodes !== null, ready: !podcast || (!!episode && sel?.scene?.id === 'simple') }
 }
 
 export function PodcastSetup({ config, data, disabled, onChange }: {
@@ -68,7 +68,7 @@ export function PodcastSetup({ config, data, disabled, onChange }: {
               One-line narration subtitles
             </label>
           )}
-          <p className="note">Prepared narration plays even in Mock AI. Live replies use the selected engine. The simple 3D stage avoids loading the room.</p>
+          <p className="note">Interactive sessions open for conversation first. Select Start narration when ready. Prepared audio plays even with Mock AI.</p>
           {!data.episode && <p className="note warn">{data.error || 'Prepare an episode with this character and matching voice settings first.'}</p>}
           <button className="linkBtn" disabled={disabled} onClick={() => navigate('episodes')}>Open Episode Studio</button>
         </>
@@ -77,8 +77,10 @@ export function PodcastSetup({ config, data, disabled, onChange }: {
   )
 }
 
-export function PodcastControl({ id, show, enabled, notify }: { id: string; show: ShowState; enabled: boolean; notify: (message: string) => void }) {
+export function PodcastControl({ id, show, enabled, awaitingRoom, notify }: { id: string; show: ShowState; enabled: boolean; awaitingRoom?: boolean; notify: (message: string) => void }) {
   const [busy, setBusy] = useState(false)
+  const waiting = show.paused && show.revision === 0 && !show.finished
+  const label = waiting ? 'Start narration' : show.paused ? 'Resume narration' : 'Pause after segment'
   const act = async () => {
     setBusy(true)
     try { await api.showControl(id, show.paused ? 'resume' : 'pause') }
@@ -87,12 +89,20 @@ export function PodcastControl({ id, show, enabled, notify }: { id: string; show
   }
   return <section className="podcastControl">
     <h3>Podcast · {show.title}</h3>
-    <p>{show.finished ? 'Episode complete' : show.paused ? 'Paused at boundary' : show.topic}</p>
-    <progress max={show.total || 1} value={show.completed} />
-    <small>{show.completed} / {show.total} segments completed</small>
+    {waiting ? (
+      <p className="note">{awaitingRoom ? 'Connect TikTok first. Narration will wait for you.' : 'Chat is open. Start when you’re ready to tell the story.'}</p>
+    ) : (
+      <>
+        <p>{show.finished ? 'Episode complete' : show.paused ? 'Narration paused' : show.topic}</p>
+        <progress max={show.total || 1} value={show.completed} />
+        <small>{show.completed} / {show.total} segments completed</small>
+      </>
+    )}
     {show.error && <p className="note warn">{show.error}</p>}
-    <button className="ghostBtn small" disabled={busy || !enabled || show.finished} onClick={() => void act()}>
-      {show.paused ? 'Resume narration' : 'Pause after segment'}
-    </button>
+    {!show.finished && (
+      <button className={waiting ? 'primaryBtn' : 'ghostBtn small'} disabled={busy || !enabled || awaitingRoom} onClick={() => void act()}>
+        {label}
+      </button>
+    )}
   </section>
 }

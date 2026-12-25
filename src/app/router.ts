@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { isOfflineBuild } from '../engine/assets.ts'
 
-export const ROUTES = ['characters', 'scenes', 'episodes', 'playground', 'live', 'studio', 'history', 'settings', 'output'] as const
+export const ROUTES = ['characters', 'scenes', 'episodes', 'playground', 'live', 'studio', 'history', 'settings', 'output', 'story'] as const
 export type Route = (typeof ROUTES)[number]
 /** Live Simulation needs the backend; the portable offline export opens the Playground. */
 export const DEFAULT_ROUTE: Route = isOfflineBuild() ? 'playground' : 'live'

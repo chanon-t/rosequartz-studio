@@ -35,6 +35,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 describe('show composition', () => {
+  it('promotes the episode name above a separate format label in portrait output', () => {
+    const story = { ...show, layout: 'fullscreen' as const, imageRef: undefined, title: show.title + ' · Storytelling' }
+    const { container, rerender } = render(<ShowComposition show={story} aspect="9:16" />)
+    expect(container.querySelector('.showTopic strong')?.textContent).toBe(show.title)
+    expect(container.querySelector('.storyFormat')?.textContent).toBe('Storytelling')
+    rerender(<ShowComposition show={{ ...story, title: show.title }} aspect="9:16" />)
+    expect(container.querySelector('.storyFormat')).toBeNull()
+    expect(container.querySelector('.showTopic strong')?.textContent).toBe(show.title)
+  })
   it('uses one illustration URL for both layers and a non-clipping avatar slot', async () => {
     const { container, getAllByText, queryByText, unmount } = render(<ShowComposition show={show} aspect="9:16" />)
     await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(2))

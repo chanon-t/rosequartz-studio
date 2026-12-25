@@ -29,6 +29,7 @@ import { ProblemNotice, type Problem } from './live/ProblemNotice.tsx'
 import { ResponseStatus } from './live/ResponseStatus.tsx'
 import { SessionSetup } from './live/SessionSetup.tsx'
 import { ShowComposition } from '../shows/ShowComposition.tsx'
+import { currentStoryWindow, openStoryWindow } from '../shows/storyWindow.ts'
 import { PodcastControl, usePodcastSetup } from '../shows/PodcastSetup.tsx'
 
 const aspectOf = (a: string): OutputAspect => (a === '9:16' ? '9:16' : '16:9')
@@ -43,6 +44,14 @@ export function LiveSimulationPage() {
   const { light } = useStudio()
   const { catalog, config, sel, cpu } = useSelection()
   const podcast = usePodcastSetup(config, sel)
+  const [storyWindow, setStoryWindow] = useState(currentStoryWindow)
+  useEffect(() => {
+    if (!storyWindow) return
+    const timer = window.setInterval(() => {
+      if (storyWindow.closed) setStoryWindow(null)
+    }, 600)
+    return () => clearInterval(timer)
+  }, [storyWindow])
   const [live, setLive] = useState<LiveRuntime | null>(null)
   const [session, setSession] = useState<BackendLiveSession | null>(null)
   const [snap, setSnap] = useState<LiveSnapshot | null>(null)
@@ -333,14 +342,24 @@ export function LiveSimulationPage() {
         <div className="programBody">
           <div className="stageWell program">
             <ProgramFrame aspect={aspect}>
-              <ShowComposition
-                show={running ? snap?.session.show : podcast.preview} aspect={aspect}
-                playback={running && config.podcastCaptions ? p : undefined} player={live?.player}
-              />
-              <LoadingVeil
-                busy={!live || !look || !!starting}
-                title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}
-              />
+              {storyWindow && !running ? (
+                <div className="storyNotice">
+                  <b>Story player open</b>
+                  <p>The preview is resting while you record. Press R in the player to replay, or close it to return here.</p>
+                  <button className="ghostBtn" onClick={() => storyWindow.focus()}>Show player</button>
+                </div>
+              ) : (
+                <>
+                  <ShowComposition
+                    show={running ? snap?.session.show : podcast.preview} aspect={aspect}
+                    playback={running && config.podcastCaptions ? p : undefined} player={live?.player}
+                  />
+                  <LoadingVeil
+                    busy={!live || !look || !!starting}
+                    title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}
+                  />
+                </>
+              )}
             </ProgramFrame>
           </div>
           {inspector && running && snap ? <Inspector snap={snap} avatar={avatar} onClose={() => setInspector(false)} /> : null}
@@ -388,6 +407,13 @@ export function LiveSimulationPage() {
                 <Icon name="play" />
                 {starting || (config.engine === 'ai' ? 'Start with real AI' : 'Start simulation')}
               </button>
+              {podcast.podcast && (
+                <button className="ghostBtn wide storyLaunch" disabled={!canStart} onClick={() => {
+                  try { setStoryWindow(openStoryWindow(config)) } catch (e) { notify(errorMessage(e)) }
+                }} title="Open a clean recording window with prepared audio only. No session or AI calls.">
+                  <Icon name="monitor" /> {storyWindow ? 'Show story player' : 'Play story only'} <span>9:16 ↗</span>
+                </button>
+              )}
               <button className="linkBtn" onClick={() => navigate('scenes')}>
                 More scene and lighting options
               </button>

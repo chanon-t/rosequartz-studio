@@ -11,6 +11,7 @@ import { PlaygroundPage } from '../pages/PlaygroundPage.tsx'
 import { LiveSimulationPage } from '../pages/LiveSimulationPage.tsx'
 import { LiveStudioPage } from '../pages/LiveStudioPage.tsx'
 import { BroadcastOutputPage } from '../pages/BroadcastOutputPage.tsx'
+import { StoryPlayerPage } from '../pages/StoryPlayerPage.tsx'
 import { LiveHistoryPage } from '../pages/LiveHistoryPage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { navigate, ROUTES, useRoute, type Route } from './router.ts'
@@ -63,6 +64,7 @@ function Page({ route }: { route: Route }): ReactNode {
       return <LiveHistoryPage />
     case 'settings':
       return <SettingsPage />
+    case 'story':
     case 'output':
       return null
   }
@@ -81,7 +83,7 @@ export function App() {
     )
   return (
     <AuthGate>
-      <Shell route={route} />
+      {route === 'story' ? <RuntimeProvider><StoryPlayerPage /></RuntimeProvider> : <Shell route={route} />}
     </AuthGate>
   )
 }

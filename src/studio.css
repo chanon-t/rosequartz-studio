@@ -629,18 +629,27 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 @keyframes showPictureFade { from { opacity:0; } to { opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .showImageEnter { animation:none; } }
 .showTopic { position:absolute; z-index:4; top:3%; left:5%; right:5%; min-height:9%; display:grid; place-items:center; padding:0 2%; text-align:center; color:#fff6ff; text-shadow:0 .18cqh .8cqh #211830c0; pointer-events:none; }
-.showTopic strong { font-size:min(5.7cqw,4cqh); line-height:1.32; font-weight:650; text-wrap:balance; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.showTopic strong { font-size:min(6.5cqw,4.2cqh); line-height:1.32; font-weight:800; text-wrap:balance; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .showComposition.fullscreen .showTopic { background:linear-gradient(110deg,#32223ccf,#30203a88); border-radius:1.2cqh; padding:1.1cqh 2%; }
-/* The title and caption belong only to the full-bleed portrait podcast. */
+/* A headline on the illustration, distinct from the one-line dialogue below. */
 .showComposition[data-portrait-story] .showTopic {
-  top: 5%; min-height: 0; padding: 0; background: none; text-shadow: none;
+  top: 5.8%; min-height: 0; padding: 0; background: none; gap: 1.6cqw;
+  color: #fff9ec; text-shadow: 0 .26cqw .52cqw #130d1b75, 0 .6cqw 2.6cqw #160e1d70;
 }
 .showComposition[data-portrait-story] .showTopic strong {
-  font-size: 4.6cqw; line-height: 1.45; font-weight: 650;
-  -webkit-text-stroke: .43cqw #281832b3; paint-order: stroke fill;
+  font-size: 8.7cqw; line-height: 1.32; font-weight: 830; -webkit-line-clamp: 3;
 }
+.storyFormat {
+  display: flex; align-items: center; gap: 2.5cqw; color: #ffdda6;
+  font-size: 2.85cqw; line-height: 1.5; font-weight: 700; letter-spacing: .19em; text-transform: uppercase;
+}
+.storyFormat::before, .storyFormat::after {
+  content: ""; width: 10cqw; height: max(1px,.19cqw);
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+.storyFormat::after { transform: scaleX(-1); }
 .showComposition[data-portrait-story] .showTint {
-  background: linear-gradient(180deg,#160e2494,transparent 22%,transparent 65%,#170e2859);
+  background: linear-gradient(180deg, #130f19d9, #170e1cb5 10%, #170e1c61 21%, transparent 33%, transparent 65%, #170e2859);
 }
 .narrationSubtitle {
   position: absolute; top: 64.5%; left: 0; width: 100%; height: auto; transform: translateY(-50%);
@@ -680,3 +689,12 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 @media(max-width:900px) { .episodeGrid { grid-template-columns:1fr; } .episodePage { padding:12px; } }
 
 .episodePackage { display:grid; gap:8px; padding:12px; border:1px solid var(--hair); border-radius:10px; overflow-wrap:anywhere; }
+
+/* The portrait story player keeps the first and last frames clear for screen recording. */
+.storyLaunch span { margin-left:auto; color:var(--accent-text); font-size:12px; }
+.storyPlayer { cursor:none; }
+.storyNotice {
+  position:absolute; inset:0; z-index:6; display:grid; justify-items:center; align-content:center;
+  gap:12px; padding:8%; background:#140f21cc; cursor:default; color:#fff; text-align:center;
+}
+.storyNotice p { margin:0; font-size:15px; overflow-wrap:anywhere; }
