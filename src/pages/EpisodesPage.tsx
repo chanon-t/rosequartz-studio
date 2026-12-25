@@ -25,6 +25,7 @@ export function EpisodesPage() {
   const [episodes, setEpisodes] = useState<PreparedEpisode[]>([])
   const [storyId, setStoryId] = useState('')
   const [episode, setEpisode] = useState<PreparedEpisode | null>(null)
+  const [titleDraft, setTitleDraft] = useState<{ storyId: string; title: string } | null>(null)
   const [input, setInput] = useState(EXAMPLE)
   const [episodePackage, setEpisodePackage] = useState<{ name: string; story: StoryInput; images: Illustration[] } | null>(null)
   const [images, setImages] = useState<File[]>([])
@@ -50,7 +51,7 @@ export function EpisodesPage() {
     const [s, e] = await Promise.all([api.stories(signal), api.episodes(signal)])
     if (signal?.aborted) return
     setStories(s); setEpisodes(e)
-    setStoryId((current) => current || s[0]?._id || '')
+    setStoryId((current) => s.some((story) => story._id === current) ? current : s[0]?._id ?? '')
   }
   useEffect(() => {
     const controller = new AbortController()
@@ -76,7 +77,7 @@ export function EpisodesPage() {
   const importStory = () => run('Importing story…', async () => {
     const parsed = JSON.parse(input) as StoryInput
     const imported = await api.importStory(parsed)
-    setStoryId(imported._id); setEpisode(null)
+    setStoryId(imported._id); setEpisode(null); setAudio(null); setTitleDraft(null)
     await refresh()
     setNotice('Story imported. Choose a voice to prepare the episode.')
   })
@@ -107,7 +108,7 @@ export function EpisodesPage() {
     if (stop.current) return
     setBusy('Importing story…')
     const imported = await api.importStory(episodePackage.story)
-    setStoryId(imported._id); setEpisode(null); setAudio(null); setEpisodePackage(null)
+    setStoryId(imported._id); setEpisode(null); setAudio(null); setEpisodePackage(null); setTitleDraft(null)
     await refresh()
     setNotice('Episode package imported. Choose a voice to prepare narration.')
   })
@@ -121,6 +122,41 @@ export function EpisodesPage() {
     }
     setNotice('Use the image references in your story JSON, then import your story.')
   })
+  const saveTitle = () => run('Saving title…', async () => {
+    if (!story || titleDraft?.storyId !== story._id) return
+    const saved = await api.renameStory(story._id, titleDraft.title.trim())
+    setStories((items) => items.map((s) => s._id === saved._id ? saved : s))
+    setEpisodes((items) => items.map((ep) => ep.storyId === saved._id ? { ...ep, title: saved.title } : ep))
+    setEpisode((ep) => ep?.storyId === saved._id ? { ...ep, title: saved.title } : ep)
+    setTitleDraft(null)
+    setNotice('Episode title updated. Prepared audio is unchanged.')
+  })
+  const clearSavedEpisode = (ids: string[]) => {
+    const selected = studio.get().session.show
+    if (selected && ids.includes(selected.episodeId)) studio.setSession({ show: { ...selected, episodeId: '' } })
+  }
+  const deleteStory = () => {
+    if (!story || !globalThis.confirm(`Delete “${story.title}” and all its prepared voice versions? This cannot be undone. Shared images, cached audio and past live sessions will be kept.`)) return
+    void run('Deleting episode…', async () => {
+      await api.deleteStory(story._id)
+      clearSavedEpisode(shownEpisodes.map((ep) => ep._id))
+      setStories((items) => items.filter((s) => s._id !== story._id))
+      setEpisodes((items) => items.filter((ep) => ep.storyId !== story._id))
+      setStoryId(stories.find((s) => s._id !== story._id)?._id ?? '')
+      setTitleDraft(null); setEpisode(null); setAudio(null)
+      setNotice('Episode deleted.')
+    })
+  }
+  const deleteVersion = () => {
+    if (!episode || !globalThis.confirm(`Delete the prepared version for “${episode.voice.name}”? The story and its other voice versions will be kept.`)) return
+    void run('Deleting prepared version…', async () => {
+      await api.deleteEpisode(episode._id)
+      clearSavedEpisode([episode._id])
+      setEpisodes((items) => items.filter((ep) => ep._id !== episode._id))
+      setEpisode(null); setAudio(null)
+      setNotice('Prepared version deleted.')
+    })
+  }
   const prepare = () => run('Preparing episode…', async () => {
     if (!story || !character || !voice) return
     update(await api.prepareEpisode(story._id, character._id, voice.id))
@@ -157,7 +193,7 @@ export function EpisodesPage() {
         <aside className="episodePanel">
           <h2>Story library</h2>
           <div className="episodeList">
-            {stories.map((s) => <button className={'choice ' + (storyId === s._id ? 'selected' : '')} aria-pressed={storyId === s._id} key={s._id} disabled={!!busy} onClick={() => { setStoryId(s._id); setEpisode(null); setAudio(null) }}>
+            {stories.map((s) => <button className={'choice ' + (storyId === s._id ? 'selected' : '')} aria-pressed={storyId === s._id} key={s._id} disabled={!!busy} onClick={() => { setStoryId(s._id); setEpisode(null); setAudio(null); setTitleDraft(null) }}>
               <span className="choiceText"><b>{s.title}</b><small>{s.segments.length} segments · {s.language}</small></span>
             </button>)}
           </div>
@@ -203,10 +239,24 @@ export function EpisodesPage() {
           {!story ? <p className="note">Import or select a story to begin.</p> : <>
             <header className="episodeWorkHead">
               <div><h2>{story.title}</h2><p>{story.segments.length} segments · {story.language}</p></div>
-              <button className="ghostBtn small" disabled={!!busy} onClick={() => {
-                setInput(JSON.stringify({ title: story.title, language: story.language, segments: story.segments }, null, 2)); setNotice('Edit the JSON and import it as a new story. Unchanged speech is reused from the cache.')
-              }}>Copy to editor</button>
+              <div className="episodeActions">
+                <button className="ghostBtn small" disabled={!!busy || titleDraft?.storyId === story._id} onClick={() => setTitleDraft({ storyId: story._id, title: story.title })}>Edit title</button>
+                <button className="ghostBtn small" disabled={!!busy} onClick={() => {
+                  setInput(JSON.stringify({ title: story.title, language: story.language, segments: story.segments }, null, 2)); setNotice('Edit the JSON and import it as a new story. Unchanged speech is reused from the cache.')
+                }}>Copy to editor</button>
+                <button className="ghostBtn small episodeDanger" disabled={!!busy} onClick={deleteStory}>Delete episode</button>
+              </div>
             </header>
+            {titleDraft?.storyId === story._id && <form className="episodeTitleForm" onSubmit={(e) => { e.preventDefault(); void saveTitle() }}>
+              <label className="field">Episode title
+                <input autoFocus required maxLength={200} value={titleDraft.title} disabled={!!busy}
+                  onChange={(e) => setTitleDraft({ storyId: story._id, title: e.target.value })} />
+              </label>
+              <div className="episodeActions">
+                <button type="submit" className="primaryBtn" disabled={!!busy || !titleDraft.title.trim() || titleDraft.title.trim() === story.title}>Save title</button>
+                <button type="button" className="ghostBtn" disabled={!!busy} onClick={() => setTitleDraft(null)}>Cancel</button>
+              </div>
+            </form>}
             <div className="episodeVoice">
               <label className="field">Character<select value={character?._id ?? ''} disabled={!!busy} onChange={(e) => { setCharacterId(e.target.value); setVoiceId('') }}>
                 {characters.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
@@ -227,7 +277,8 @@ export function EpisodesPage() {
               <progress max={episode.total} value={count} />
               <div className="episodeActions">
                 <button className="primaryBtn" disabled={!!busy || episode.ready} onClick={() => void generate(episode.segments.filter((s) => !s.audio).map((s) => s.id), false)}>Generate missing audio</button>
-                {busy && <button className="ghostBtn" onClick={() => { stop.current = true }}>Stop after current</button>}
+                <button className="ghostBtn small episodeDanger" disabled={!!busy} onClick={deleteVersion}>Delete prepared version</button>
+                {busy.startsWith('Preparing audio') && <button className="ghostBtn" onClick={() => { stop.current = true }}>Stop after current</button>}
               </div>
               <p className="note">Missing clips use the cache where possible; otherwise TTS is a paid call. Regenerate explicitly creates a new immutable recording.</p>
             </div>}

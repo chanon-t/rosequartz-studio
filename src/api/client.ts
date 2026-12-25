@@ -167,10 +167,13 @@ export const api = {
   ttsPreview: async (input: PreviewInput, signal?: AbortSignal): Promise<Blob> => (await send('/v1/tts/preview', body('POST', input, signal))).blob(),
 
   // Show library (operator only)
-  stories: (signal?: AbortSignal) => json<Story[]>('/v1/shows/stories', { signal }),
+  stories: (signal?: AbortSignal) => json<Story[]>('/v1/shows/stories', { signal, cache: 'no-store' }),
   validateStory: (input: unknown) => json<StoryInput>('/v1/shows/stories/validate', body('POST', input)),
   importStory: (input: StoryInput) => json<Story>('/v1/shows/stories', body('POST', input)),
-  episodes: (signal?: AbortSignal) => json<PreparedEpisode[]>('/v1/shows/episodes', { signal }),
+  renameStory: (id: string, title: string) => json<Story>('/v1/shows/stories/' + enc(id) + '/title', body('PUT', { title })),
+  deleteStory: async (id: string): Promise<void> => { await send('/v1/shows/stories/' + enc(id), { method: 'DELETE' }) },
+  deleteEpisode: async (id: string): Promise<void> => { await send('/v1/shows/episodes/' + enc(id), { method: 'DELETE' }) },
+  episodes: (signal?: AbortSignal) => json<PreparedEpisode[]>('/v1/shows/episodes', { signal, cache: 'no-store' }),
   prepareEpisode: (storyId: string, characterId: string, voiceId: string) =>
     json<PreparedEpisode>('/v1/shows/stories/' + enc(storyId) + '/prepare', body('POST', { characterId, voiceId })),
   generateSegment: (id: string, segmentId: string, regenerate = false) =>
