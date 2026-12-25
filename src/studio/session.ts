@@ -15,6 +15,8 @@ export type OutputAspect = '9:16' | '16:9'
 
 export interface SessionConfig {
   show?: ShowSelection
+  /** Display setting shared with the output URL, never sent to the session API. */
+  podcastCaptions: boolean
   /** Backend character ID ('' = first active character). */
   characterId: string
   /** Outfit ID in the character's visual profile ('' = the profile's default). */
@@ -32,6 +34,7 @@ export interface SessionConfig {
 }
 
 export const DEFAULT_SESSION: Readonly<SessionConfig> = {
+  podcastCaptions: true,
   characterId: '',
   outfitId: '',
   sceneId: '',
@@ -55,6 +58,7 @@ export function sanitizeSession(input: unknown): SessionConfig {
   const show = o.show && typeof o.show === 'object' ? o.show as Record<string, unknown> : null
   return {
     ...(show?.template === 'podcast' ? { show: { template: 'podcast' as const, episodeId: str(show.episodeId), layout: pick(show.layout, ['framed', 'fullscreen'] as const, 'framed') } } : {}),
+    podcastCaptions: o.podcastCaptions !== false,
     characterId: str(o.characterId),
     outfitId: str(o.outfitId),
     sceneId: str(o.sceneId),

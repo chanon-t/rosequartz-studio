@@ -3,6 +3,8 @@ import type { AssetRef, ShowState } from '../api/types.ts'
 import { assetBytes, assetKey } from '../assets/registry.ts'
 import { RuntimeSlot } from '../runtime/RuntimeContext.tsx'
 import type { OutputAspect } from '../studio/session.ts'
+import type { PlaybackStatus } from '../live/responsePlayback.ts'
+import { NarrationSubtitle, type NarrationClock } from './NarrationSubtitle.tsx'
 import layouts from './layouts.json'
 
 interface Picture { key: string; url: string }
@@ -78,15 +80,24 @@ function Illustration({ pictures, description = '', decorative = false }: {
 }
 
 /** Render-only consumer of the backend show snapshot. The one VRM runtime stays mounted. */
-export function ShowComposition({ show, aspect }: { show?: ShowState; aspect: OutputAspect }) {
+export function ShowComposition({ show, aspect, playback, player }: {
+  show?: ShowState
+  aspect: OutputAspect
+  playback?: PlaybackStatus
+  player?: NarrationClock
+}) {
   const pictures = usePictures(show?.imageRef)
   const next = show?.nextImageRef
   const nextKey = next ? assetKey(next) : ''
   useEffect(() => { if (next) void assetBytes(next).catch(() => {}) }, [nextKey])
 
   const layout = show ? layouts[show.layout][aspect] : null
+  const portraitStory = show?.layout === 'fullscreen' && aspect === '9:16'
+  // Follow the local performance, not a later server snapshot or a held caption.
+  const narrating = playback?.purpose === 'narration' && playback.stage === 'playing' && playback.mode === 'audio'
+
   return (
-    <div className={show ? 'showComposition ' + show.layout : 'showComposition classic'}>
+    <div className={show ? 'showComposition ' + show.layout : 'showComposition classic'} data-portrait-story={portraitStory || undefined}>
       {show && layout ? (
         <>
           {show.layout === 'framed' && <div className="showBackdrop" aria-hidden="true"><Illustration pictures={pictures} decorative /></div>}
@@ -99,6 +110,9 @@ export function ShowComposition({ show, aspect }: { show?: ShowState; aspect: Ou
       <div className="showAvatar">
         <RuntimeSlot placement={layout?.avatar ?? null} />
       </div>
+      {portraitStory && narrating && playback.subtitle && player && (
+        <NarrationSubtitle key={playback.responseId} text={playback.subtitle} player={player} />
+      )}
       {show ? <header className="showTopic"><strong lang="th">{show.title}</strong></header> : null}
     </div>
   )

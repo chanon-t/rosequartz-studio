@@ -61,6 +61,13 @@ export function PodcastSetup({ config, data, disabled, onChange }: {
               <option value="framed">Framed illustration</option><option value="fullscreen">Full-screen illustration</option>
             </select>
           </label>
+          {config.show?.layout === 'fullscreen' && config.aspect === '9:16' && (
+            <label className="miniToggle">
+              <input type="checkbox" disabled={disabled} checked={config.podcastCaptions}
+                onChange={(e) => onChange({ podcastCaptions: e.target.checked })} />
+              One-line narration subtitles
+            </label>
+          )}
           <p className="note">Prepared narration plays even in Mock AI. Live replies use the selected engine. The simple 3D stage avoids loading the room.</p>
           {!data.episode && <p className="note warn">{data.error || 'Prepare an episode with this character and matching voice settings first.'}</p>}
           <button className="linkBtn" disabled={disabled} onClick={() => navigate('episodes')}>Open Episode Studio</button>

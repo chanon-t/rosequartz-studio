@@ -277,7 +277,10 @@ export function LiveStudioPage() {
   const canStart = podcast.ready && !!live && !!sel && !sel.problems.length && catalog.status === 'ready' && liveEnabled && !user.problem && !starting
   const startedAt = snap ? Date.parse(snap.session.liveStartedAt ?? snap.session.startedAt) : 0
   const stalled = !!current && current.status === 'ready' && !!current.readyAt && Date.now() - Date.parse(current.readyAt) > OUTPUT_STALL_MS
-  const display = outputQuery({ light, captions: false, aspect: running && snap ? aspectOf(snap.session.configuration.aspectRatio) : config.aspect })
+  const display = outputQuery({
+    light, aspect,
+    captions: config.podcastCaptions && aspect === '9:16' && snap?.session.show?.layout === 'fullscreen',
+  })
 
   return (
     <div className={'liveGrid' + (inspector && running ? ' withInspector' : '')}>
@@ -345,7 +348,10 @@ export function LiveStudioPage() {
         <div className="programBody">
           <div className="stageWell program" onPointerDown={() => live?.player.prime()}>
             <ProgramFrame aspect={aspect}>
-              <ShowComposition show={running ? snap?.session.show : podcast.preview} aspect={aspect} />
+              <ShowComposition
+                show={running ? snap?.session.show : podcast.preview} aspect={aspect}
+                playback={running && config.podcastCaptions ? p : undefined} player={live?.player}
+              />
               <LoadingVeil
                 busy={!live || !look || !!starting}
                 title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}

@@ -32,6 +32,7 @@ export interface PlaybackPorts {
 
 export interface PlaybackStatus {
   responseId: string | null
+  purpose?: PlayableResponse['purpose']
   stage: 'idle' | 'loading' | 'playing'
   mode: 'audio' | 'text' | 'silent' | null
   intent: Intent | null
@@ -289,6 +290,7 @@ export class ResponsePlayback {
     const p = this.ports.player
     return {
       responseId: a?.response._id ?? null,
+      purpose: a?.response.purpose,
       stage: a?.stage ?? 'idle',
       mode: a?.mode ?? null,
       intent: a?.response.behavior.intent ?? null,

@@ -333,7 +333,10 @@ export function LiveSimulationPage() {
         <div className="programBody">
           <div className="stageWell program">
             <ProgramFrame aspect={aspect}>
-              <ShowComposition show={running ? snap?.session.show : podcast.preview} aspect={aspect} />
+              <ShowComposition
+                show={running ? snap?.session.show : podcast.preview} aspect={aspect}
+                playback={running && config.podcastCaptions ? p : undefined} player={live?.player}
+              />
               <LoadingVeil
                 busy={!live || !look || !!starting}
                 title={starting || (!look ? (catalog.status === 'error' ? 'Backend unavailable' : (sel?.problems[0] ?? 'Loading the catalog…')) : rt && !live ? 'Preparing behaviors…' : undefined)}

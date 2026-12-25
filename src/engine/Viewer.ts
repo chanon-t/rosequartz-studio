@@ -235,7 +235,7 @@ export class Viewer {
     const view = viewFor(this.frame, window.innerWidth, this.canvas.clientHeight * (this.placement?.height ?? 1))
     if (!this.motion.posture) return view
     if (this.frame === 'body') return [0.375, view[1] * .81, .51] as const
-    if (this.frame === 'bust') return [.785, .56, .56] as const
+    if (this.frame === 'bust' && !this.placement?.matchBustFraming) return [.785, .56, .56] as const
     return view
   }
   private height(aspect: number) {

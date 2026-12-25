@@ -30,6 +30,8 @@ export interface AvatarPlacement {
   top: number
   width: number
   height: number
+  /** Keep the same upper-body framing when the host sits down. */
+  matchBustFraming?: boolean
 }
 
 /**

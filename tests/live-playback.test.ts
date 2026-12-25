@@ -97,6 +97,7 @@ describe('ResponsePlayback', () => {
     expect(h.runs.at(-1)).toMatchObject({ intent: 'surprised', emotion: 'surprised', gesture: 'gentleLean', speak: true, narration: true })
     h.player.playing = true
     h.advance(100)
+    expect(h.playback.status()).toMatchObject({ purpose: 'narration', stage: 'playing', mode: 'audio' })
     h.player.playing = false
     h.advance(100)
     await h.flush()
@@ -109,6 +110,7 @@ describe('ResponsePlayback', () => {
     h.player.ended = true
     h.advance(100)
     await h.flush()
+    expect(h.playback.status().purpose).toBeUndefined()
     expect(h.acks.slice(2)).toEqual([['n2', 'playing'], ['n2', 'completed']])
   })
 

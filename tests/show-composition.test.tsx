@@ -30,6 +30,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -67,5 +68,54 @@ describe('show composition', () => {
     rerender(<ShowComposition aspect="16:9" />)
     expect(container.querySelector('[data-placement]')?.getAttribute('data-placement')).toBe('null')
     expect(container.querySelector('.showTopic')).toBeNull()
+  })
+})
+
+describe('portrait podcast captions', () => {
+  const portrait = { ...show, imageRef: undefined, layout: 'fullscreen' as const }
+  const narration = {
+    purpose: 'narration', responseId: 'first', subtitle: 'สิบปีก่อน... วันนี้เป็นไงบ้างคะ?',
+    stage: 'playing', mode: 'audio', intent: 'talking', emotion: 'happy', role: 'owner', performed: 1,
+    audio: { playing: true, time: 0, duration: 8 },
+  } as const
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      measureText: (s: string) => ({ width: s.length * 30 }),
+    } as CanvasRenderingContext2D)
+  })
+
+  it('only moves with local audio, clears at end and stops polling on unmount', () => {
+    const player = { ...narration.audio, time: 0, playing: true }
+    const { container, unmount } = render(
+      <ShowComposition aspect="9:16" show={portrait} playback={narration} player={player} />,
+    )
+    const lines = () => Array.from(container.querySelectorAll('.narrationSubtitle text'), (n) => n.textContent)
+    expect(lines()).toEqual(['สิบปีก่อน...'])
+    act(() => vi.advanceTimersByTime(7000))
+    expect(lines()).toEqual(['สิบปีก่อน...'])
+    player.time = 7
+    act(() => vi.advanceTimersByTime(100))
+    expect(lines()).toEqual(['วันนี้เป็นไงบ้างคะ?'])
+    player.playing = false
+    act(() => vi.advanceTimersByTime(100))
+    expect(lines()).toEqual([])
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('excludes classic, framed, landscape, replies, loading audio and disabled subtitles', () => {
+    const props = { show: portrait, aspect: '9:16', playback: narration, player: narration.audio } as const
+    const { container, rerender } = render(<ShowComposition {...props} />)
+    expect(container.querySelector('.narrationSubtitle')).not.toBeNull()
+    for (const override of [
+      { show: undefined }, { show: { ...show, imageRef: undefined } }, { aspect: '16:9' },
+      { playback: { ...narration, purpose: undefined } }, { playback: { ...narration, stage: 'loading' } },
+      { playback: undefined },
+    ] as const) {
+      rerender(<ShowComposition {...props} {...override} />)
+      expect(container.querySelector('.narrationSubtitle')).toBeNull()
+    }
   })
 })

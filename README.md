@@ -15,7 +15,7 @@ export still run fully locally (no CDN, local Noto Sans Thai font).
 | **Live Simulation** (`#/live`, default) | Backend session with mock viewers: Mock AI (no cost) or Real AI |
 | **Live Studio** (`#/studio`) | Real TikTok LIVE session: real audience events, Mock AI or Real AI, connector status and controls |
 | **LIVE History** (`#/history`) | Review stored sessions, events, decisions, response latency, audio and export |
-| **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera and speech (no subtitle overlay) |
+| **Broadcast output** (`#/output`) | Clean program for TikTok LIVE Studio or OBS via a session Broadcast URL: scene, avatar, camera, speech and optional portrait podcast captions |
 | **Settings** (`#/settings`) | Backend connection, renderer information and local data |
 
 All pages share one avatar runtime (one Viewer, one WebGL context, one render loop), so
@@ -115,12 +115,24 @@ file inside the browser tab. The button is hidden in `npm run dev`, because the 
 serves unbundled modules. The original HTML is only a reference and is never reused for the
 export.
 
+## Portrait podcast captions
+
+In Live Simulation or Live Studio, select **Interactive podcast**, **Full-screen illustration** and **9:16**.
+The presenter sits at the bottom of the frame. **One-line narration subtitles** is on by default.
+Set it before starting the session and use the new broadcast URL. An existing URL containing
+`captions=0` keeps captions off.
+
+The player fits Thai phrases to the available width and estimates their timing from the
+current clip’s playback position and duration. Pauses within a recording can shift the timing.
+Existing prepared episodes work without generating new audio. Audience replies, other layouts
+and other aspect ratios stay caption-free.
+
 ## Live Simulation (Phase 5.2: backend sessions)
 
 1. Open **Live Simulation**. The side panel shows the session setup: **AI engine**, character,
    outfit, voice, scene, pose, output (9:16 or 16:9) and camera. The preview shows the output.
    - **Mock AI** is the no-cost developer mode: deterministic backend decisions and text-only
-     replies (subtitles).
+     replies in the operator panel.
    - **Real AI** uses real Jev decisions, Gemini replies and TTS (paid), still with mock viewers.
      It needs `ALLOW_REAL_AI=true` on the backend; a refused start is reported and never falls
      back to mock.

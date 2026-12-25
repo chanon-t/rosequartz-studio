@@ -254,7 +254,12 @@ function BroadcastProgram({ client, denied }: { client: BroadcastClient | null; 
   return (
     <div className="outputPage" onPointerDown={() => live?.player.prime()}>
       <ProgramFrame aspect={aspect} className="outputFrame">
-        {denied ? null : <ShowComposition show={snap?.session.show} aspect={aspect} />}
+        {!denied && (
+          <ShowComposition
+            show={snap?.session.show} aspect={aspect}
+            playback={params.captions && phase === 'on' ? snap?.playback : undefined} player={live?.player}
+          />
+        )}
         {standby ? (
           <div className="outputStandby" role="status">
             <span>{standby}</span>

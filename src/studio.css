@@ -631,6 +631,21 @@ html.outputMode, html.outputMode body { background: #000; overflow: hidden; }
 .showTopic { position:absolute; z-index:4; top:3%; left:5%; right:5%; min-height:9%; display:grid; place-items:center; padding:0 2%; text-align:center; color:#fff6ff; text-shadow:0 .18cqh .8cqh #211830c0; pointer-events:none; }
 .showTopic strong { font-size:min(5.7cqw,4cqh); line-height:1.32; font-weight:650; text-wrap:balance; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .showComposition.fullscreen .showTopic { background:linear-gradient(110deg,#32223ccf,#30203a88); border-radius:1.2cqh; padding:1.1cqh 2%; }
+/* The title and caption belong only to the full-bleed portrait podcast. */
+.showComposition[data-portrait-story] .showTopic {
+  top: 5%; min-height: 0; padding: 0; background: none; text-shadow: none;
+}
+.showComposition[data-portrait-story] .showTopic strong {
+  font-size: 4.6cqw; line-height: 1.45; font-weight: 650;
+  -webkit-text-stroke: .43cqw #281832b3; paint-order: stroke fill;
+}
+.showComposition[data-portrait-story] .showTint {
+  background: linear-gradient(180deg,#160e2494,transparent 22%,transparent 65%,#170e2859);
+}
+.narrationSubtitle {
+  position: absolute; top: 64.5%; left: 0; width: 100%; height: auto; transform: translateY(-50%);
+  z-index: 4; pointer-events: none; text-shadow: none;
+}
 .podcastControl { padding:14px; border:1px solid var(--hair); border-radius:12px; display:grid; gap:8px; margin:12px; }
 .podcastControl h3,.podcastControl p { margin:0; }
 .podcastControl progress { width:100%; accent-color:var(--accent); }
