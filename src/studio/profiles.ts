@@ -27,13 +27,13 @@ export interface MotionProfile {
 }
 
 const EXPRESSIONS: Record<string, Omit<ExpressionProfile, 'id' | 'known'>> = {
-  'airina-smile': { label: 'Airina Smile · RoseQuartz morphs', rose: true },
+  'airina-smile': { label: 'Smile · RoseQuartz morphs', rose: true },
   'vrm-standard': { label: 'Standard VRM expressions', rose: false },
 }
 
 const MOTIONS: Record<string, Omit<MotionProfile, 'id' | 'known'>> = {
   // Airina's tuned Living Idle (editable in the Playground Motion tab) and seated staging.
-  'airina-idle': { label: 'Airina Living Idle · seated staging', seated: true, idle: () => loadIdle().config },
+  'airina-idle': { label: 'Living Idle · seated staging', seated: true, idle: () => loadIdle().config },
   // Generic humanoid: shipped calm idle, standing only.
   'vrm-humanoid': { label: 'Generic VRM humanoid idle', seated: false, idle: () => IDLE_PROFILES.calm.config },
 }

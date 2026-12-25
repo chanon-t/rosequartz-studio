@@ -102,7 +102,7 @@ export function DirectorPanel({ session, events, responses, enabled, notify }: {
       <label className="field">
         <span>Private, one-time request</span>
         <textarea rows={3} maxLength={COMMAND_LIMIT} disabled={!enabled || sending} value={command}
-          onChange={(e) => setCommand(e.target.value)} placeholder="Ask Airina to share a story, announce a break…" />
+          onChange={(e) => setCommand(e.target.value)} placeholder={`Ask ${session.characterSnapshot.name} to share a story, announce a break…`} />
       </label>
       <div className="directorActions">
         <small>{command.length}/{COMMAND_LIMIT}</small>

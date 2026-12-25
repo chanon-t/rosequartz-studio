@@ -69,7 +69,7 @@ export function LoadingVeil({ busy, title, detail }: { busy: boolean; title?: st
   return (
     <div className="veil" role="status">
       <img src={gem} alt="" />
-      <b>{startError ? 'Unable to start the 3D view' : (title ?? (status.label ? 'Loading ' + status.label + '…' : 'Loading Airina…'))}</b>
+      <b>{startError ? 'Unable to start the 3D view' : (title ?? (status.label ? 'Loading ' + status.label + '…' : 'Loading character…'))}</b>
       <span>{startError || detail || status.error}</span>
     </div>
   )

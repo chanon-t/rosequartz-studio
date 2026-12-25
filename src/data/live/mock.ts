@@ -6,33 +6,33 @@ export const MOCK_VIEWERS = [
   'Lumi', 'Ice', 'Beam', 'Fern', 'Nene', 'Kao', 'Praew', 'Jay', 'Aom', 'Toey',
 ] as const
 
-/** Comments the generator and quick actions pick from (mixed categories on purpose). */
-export const MOCK_COMMENTS = [
-  'สวัสดี Airina',
-  'หวัดดีค่าา',
-  'วันนี้เป็นยังไงบ้าง',
-  'Airina สบายดีไหม',
-  'ห้องน่ารักมากเลย',
-  'ชุดนี้สวยจัง',
-  'Airina น่ารักมาก',
-  'ชื่ออะไรเหรอ',
-  'กินข้าวยัง',
-  'วันนี้ไลฟ์ถึงกี่โมง',
-  'ชอบเสียงมากเลย',
-  'ทำอะไรอยู่เหรอ',
-  '555',
-  'เย้ มาทันแล้ว',
-  'ฝนตกที่บ้านเลย',
-  'ฟังเพลงอะไรอยู่',
-  'เพิ่งเลิกงานเลย',
-  '❤️❤️❤️',
-] as const
-
-export const QUICK_COMMENTS = {
-  hello: 'สวัสดี Airina',
-  question: 'วันนี้เป็นยังไงบ้าง',
-  compliment: 'Airina น่ารักมาก',
-} as const
+/** Build the simulated chat from the active session, independent of the catalog selection. */
+export function mockComments(characterName: string) {
+  const name = characterName.trim()
+  const hello = name ? `สวัสดี ${name}` : 'สวัสดี'
+  const question = 'วันนี้เป็นยังไงบ้าง'
+  const random = [
+    hello,
+    'หวัดดีค่าา',
+    question,
+    name ? `${name} สบายดีไหม` : 'สบายดีไหม',
+    'ห้องน่ารักมากเลย',
+    'ชุดนี้สวยจัง',
+    name ? `${name} น่ารักมาก` : 'น่ารักมาก',
+    'ชื่ออะไรเหรอ',
+    'กินข้าวยัง',
+    'วันนี้ไลฟ์ถึงกี่โมง',
+    'ชอบเสียงมากเลย',
+    'ทำอะไรอยู่เหรอ',
+    '555',
+    'เย้ มาทันแล้ว',
+    'ฝนตกที่บ้านเลย',
+    'ฟังเพลงอะไรอยู่',
+    'เพิ่งเลิกงานเลย',
+    '❤️❤️❤️',
+  ]
+  return { hello, question, random } as const
+}
 
 export interface MockGift {
   name: string

@@ -208,7 +208,7 @@ export function LiveSimulationPage() {
       sessionRef.current = ls
       setSession(ls)
       ls.connect()
-      sources.manual.start(send(ls))
+      sources.manual.start(send(ls), s.characterSnapshot.name)
       setInstruction('')
     } catch (e) {
       if (e instanceof ApiError && e.conflict) setProblem({ kind: 'conflict', message: e.message, active: await findActiveSession() })
@@ -249,7 +249,7 @@ export function LiveSimulationPage() {
 
   const setAuto = (on: boolean) => {
     const ls = sessionRef.current
-    if (on && ls) sources.auto.start(send(ls))
+    if (on && ls) sources.auto.start(send(ls), ls.snapshot().session.characterSnapshot.name)
     else sources.auto.stop()
     setAutoRunning(on && !!ls)
   }

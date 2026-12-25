@@ -1,7 +1,7 @@
 // Mock event controls: quick actions, a custom event form and the automatic audience. These
 // only generate events; each one is sent to the backend session, which decides what happens.
 import { useState, type FormEvent } from 'react'
-import { MOCK_GIFTS, QUICK_COMMENTS, giftByName } from '../../data/live/mock.ts'
+import { MOCK_GIFTS, giftByName } from '../../data/live/mock.ts'
 import { viewerNamed, type LiveEventInput, type LiveEventType } from '../../live/events.ts'
 import { AUTO_PACES, type AutoEventSource, type AutoPace, type ManualEventSource } from '../../live/mockSources.ts'
 import { Icon } from '../../playground/Icon.tsx'
@@ -16,8 +16,8 @@ interface Quick {
 
 const QUICK: Quick[] = [
   { label: 'Viewer joins', icon: 'join', make: (n) => ({ type: 'join', viewer: viewerNamed(n) }) },
-  { label: 'Says hello', icon: 'comment', make: (n) => ({ type: 'comment', viewer: viewerNamed(n), text: QUICK_COMMENTS.hello }) },
-  { label: 'Asks a question', icon: 'comment', make: (n) => ({ type: 'comment', viewer: viewerNamed(n), text: QUICK_COMMENTS.question }) },
+  { label: 'Says hello', icon: 'comment', make: (n, m) => ({ type: 'comment', viewer: viewerNamed(n), text: m.comments.hello }) },
+  { label: 'Asks a question', icon: 'comment', make: (n, m) => ({ type: 'comment', viewer: viewerNamed(n), text: m.comments.question }) },
   { label: 'Random comment', icon: 'comment', make: (n, m) => ({ type: 'comment', viewer: viewerNamed(n), text: m.randomComment() }) },
   { label: 'Likes ×15', icon: 'like', make: (n) => ({ type: 'like', viewer: viewerNamed(n), count: 15 }) },
   { label: 'Rose ×1', icon: 'gift', make: (n) => ({ type: 'gift', viewer: viewerNamed(n), gift: 'Rose', quantity: 1, value: 1 }) },

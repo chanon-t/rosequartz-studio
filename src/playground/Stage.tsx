@@ -112,7 +112,7 @@ export function Stage(p: StageProps) {
             <Icon name="undo" />
           </button>
         </div>
-        {p.room ? <p>Room lighting is baked. Adjust the light on Airina below.</p> : <><div className="smallTitle">Background</div>
+        {p.room ? <p>Room lighting is baked. Adjust character lighting below.</p> : <><div className="smallTitle">Background</div>
         <div id="swatches">
           {BACKGROUNDS.map(([a, b], i) => (
             <button

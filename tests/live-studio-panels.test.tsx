@@ -14,7 +14,7 @@ const mock = vi.hoisted(() => {
     broadcastPhase: 'preview', status: 'active', tiktokUsername: 'example', startedAt,
     configuration: { assetMode: 'registry', outfitId: 'outfit', sceneId: 'scene', cameraPreset: 'medium', aspectRatio: '9:16', pose: 'sitting' },
     characterSnapshot: {
-      name: 'Airina', avatarId: 'airina', model: 'mock', routerModel: 'mock',
+      name: 'มะปราง', avatarId: 'airina', model: 'mock', routerModel: 'mock',
       voice: { id: 'voice', name: 'Cookie', provider: 'paxa', model: 'mock', voiceId: 'voice' },
       visual: {
         outfitId: 'outfit', model: { assetId: 'model', version: 'v1' },
@@ -114,7 +114,7 @@ it('Prepare LIVE retains one director and broadcast panel across repeated snapsh
   expect(broadcast).not.toBeNull()
   const instruction = screen.getByPlaceholderText('Theme, tone, or behavior for this live…') as HTMLTextAreaElement
   fireEvent.change(instruction, { target: { value: 'Keep my unsaved draft' } })
-  const command = screen.getByPlaceholderText('Ask Airina to share a story, announce a break…') as HTMLTextAreaElement
+  const command = screen.getByPlaceholderText('Ask มะปราง to share a story, announce a break…') as HTMLTextAreaElement
   expect(command.disabled).toBe(true)
 
   // Clock ticks also rerender the page, but explicit SSE snapshots make it deterministic.

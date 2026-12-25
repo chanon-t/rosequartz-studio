@@ -1,5 +1,5 @@
 // Mock event sources. Both feed the same `emit` as a future platform source would.
-import { MOCK_COMMENTS, MOCK_GIFTS, MOCK_VIEWERS } from '../data/live/mock.ts'
+import { mockComments, MOCK_GIFTS, MOCK_VIEWERS } from '../data/live/mock.ts'
 import { viewerNamed, type Emit, type LiveEventInput, type LiveEventSource } from './events.ts'
 
 /** Small deterministic PRNG (mulberry32) so a seed replays the same audience. */
@@ -25,7 +25,11 @@ export class ManualEventSource implements LiveEventSource {
   private turn = 0
 
   get running(): boolean { return !!this.emitFn }
-  start(emit: Emit): void { this.emitFn = emit }
+  comments = mockComments('')
+  start(emit: Emit, characterName = ''): void {
+    this.comments = mockComments(characterName)
+    this.emitFn = emit
+  }
   stop(): void { this.emitFn = null }
 
   send(input: LiveEventInput): boolean {
@@ -39,7 +43,7 @@ export class ManualEventSource implements LiveEventSource {
     this.turn = (this.turn + 1 + Math.floor(this.rand() * 3)) % MOCK_VIEWERS.length
     return MOCK_VIEWERS[this.turn]!
   }
-  randomComment(): string { return pick(MOCK_COMMENTS, this.rand()) }
+  randomComment(): string { return pick(this.comments.random, this.rand()) }
 }
 
 export type AutoPace = 'calm' | 'lively' | 'rush'
@@ -61,13 +65,15 @@ export class AutoEventSource implements LiveEventSource {
   private emitFn: Emit | null = null
   private rand: () => number
   private present: string[] = []
+  private comments = mockComments('')
 
   constructor(seed = Date.now()) { this.rand = prng(seed) }
 
   get running(): boolean { return !!this.emitFn }
 
-  start(emit: Emit): void {
+  start(emit: Emit, characterName = ''): void {
     this.stop()
+    this.comments = mockComments(characterName)
     this.emitFn = emit
     this.schedule()
   }
@@ -121,7 +127,7 @@ export class AutoEventSource implements LiveEventSource {
     const viewer = viewerNamed(pick(this.present, this.rand()))
     switch (type) {
       case 'comment':
-        return { type, viewer, text: pick(MOCK_COMMENTS, this.rand()) }
+        return { type, viewer, text: pick(this.comments.random, this.rand()) }
       case 'like':
         return { type, viewer, count: 1 + Math.floor(this.rand() ** 2 * 24) }
       case 'gift': {
